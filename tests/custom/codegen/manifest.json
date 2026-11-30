@@ -1,0 +1,77 @@
+[
+  {
+    "source": "empty.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": null, "output": "empty.out"}],
+    "description": "Empty entry point and void return."
+  },
+  {
+    "source": "arithmetic.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "arithmetic.in", "output": "arithmetic.out"},
+      {"input": "arithmetic-negative.in", "output": "arithmetic-negative.out"}
+    ],
+    "description": "Add, subtract and multiply with constant and SSA operands, including negation."
+  },
+  {
+    "source": "immediates.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": "immediates.in", "output": "immediates.out"}],
+    "description": "Signed 12-bit immediate boundaries for addition and subtraction, in both operand positions."
+  },
+  {
+    "source": "bitwise.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": "bitwise.in", "output": "bitwise.out"}],
+    "description": "AND, OR, XOR and complement with constants, SSA values and immediate boundaries."
+  },
+  {
+    "source": "division.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "division.in", "output": "division.out"},
+      {"input": "division-negative.in", "output": "division-negative.out"},
+      {"input": "division-min.in", "output": "division-min.out"}
+    ],
+    "description": "Signed and unsigned quotient/remainder with all four operand forms and high-bit inputs."
+  },
+  {
+    "source": "shifts.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "shifts.in", "output": "shifts.out"},
+      {"input": "shifts-large.in", "output": "shifts-large.out"},
+      {"input": "shifts-zero.in", "output": "shifts-zero.out"},
+      {"input": "shifts-sign.in", "output": "shifts-sign.out"}
+    ],
+    "description": "Left, arithmetic-right and logical-right shifts; IRGenerator masks the count first."
+  },
+  {
+    "source": "memory.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": null, "output": "memory.out"}],
+    "description": "Local stack storage, indirect loads/stores, pointer-valued loads, reference parameters and pointer returns."
+  },
+  {
+    "source": "bool-memory.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": null, "output": "bool-memory.out"}],
+    "description": "Direct and indirect byte loads/stores; check that a neighboring i32 remains intact."
+  },
+  {
+    "source": "calls.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": "calls.in", "output": "calls.out"}],
+    "description": "Zero-, one-, two- and eight-argument calls (a0-a7), nested calls, value/void returns and return-address preservation."
+  }
+]

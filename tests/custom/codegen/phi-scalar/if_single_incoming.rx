@@ -1,0 +1,12 @@
+fn choose(value: i32) -> i32 {
+    let result = if value < 0 {
+        return -700;
+    } else {
+        value + 31
+    };
+    result
+}
+
+fn main() {
+    println_i32(choose(get_i32()));
+}

@@ -1,0 +1,33 @@
+fn copy(src: &i32, dst: &mut i32) {
+    *dst = *src;
+}
+
+fn add_to(dst: &mut i32, value: i32) {
+    *dst += value;
+}
+
+fn read_twice(ptr: &&i32) -> i32 {
+    **ptr
+}
+
+fn identity(ptr: &i32) -> &i32 {
+    ptr
+}
+
+fn main() {
+    let mut a: i32 = 17;
+    let mut b: i32 = 53;
+    println_i32(a);
+    println_i32(b);
+    copy(&a, &mut b);
+    println_i32(b);
+    add_to(&mut a, b);
+    println_i32(a);
+    println_i32(b);
+    let p = &a;
+    let pp = &p;
+    println_i32(read_twice(pp));
+    println_i32(*identity(p));
+    add_to(&mut b, -5);
+    println_i32(b);
+}

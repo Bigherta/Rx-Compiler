@@ -1,0 +1,26 @@
+[
+  {
+    "source": "struct-equality.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Derived equality extracts byte, word, reference, nested array and empty array fields.",
+    "io": [
+      {
+        "input": "struct-equality.default.in",
+        "output": "struct-equality.default.out"
+      }
+    ]
+  },
+  {
+    "source": "wide-field-equality.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Compare subarrays starting at offsets 2047 and 2048 inside a bool-only struct.",
+    "io": [
+      {
+        "input": null,
+        "output": "wide-field-equality.default.out"
+      }
+    ]
+  }
+]

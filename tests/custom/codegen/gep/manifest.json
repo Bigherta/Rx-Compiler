@@ -1,0 +1,18 @@
+[
+  {
+    "source": "nested-index.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Runtime indexing scales by byte, word and row size; a byte store preserves neighboring elements.",
+    "io": [
+      {
+        "input": "nested-index.last.in",
+        "output": "nested-index.last.out"
+      },
+      {
+        "input": "nested-index.first.in",
+        "output": "nested-index.first.out"
+      }
+    ]
+  }
+]

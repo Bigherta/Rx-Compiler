@@ -1,0 +1,15 @@
+fn flip(p: &mut bool) {
+    *p = !*p;
+}
+
+fn main() {
+    let a: bool = true;
+    let b: bool = false;
+    let c: bool = true;
+    let mut d: bool = true;
+    let sentinel: i32 = 16909060;
+    flip(&mut d);
+    println_i32(sentinel);
+    d = !d;
+    println_i32(sentinel);
+}

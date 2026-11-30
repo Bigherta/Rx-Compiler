@@ -1,0 +1,34 @@
+#[derive(PartialEq, Eq)]
+struct Packet<'a> {
+    flag: bool,
+    tag: i32,
+    rows: [[i32; 2]; 2],
+    reference: &'a i32,
+    empty: [i32; 0],
+}
+
+fn packet(reference: &i32) -> Packet<'_> {
+    Packet { flag: true, tag: 31, rows: [[11, 12], [21, 22]], reference: reference, empty: [] }
+}
+
+fn main() {
+    let n = get_i32();
+    let equal = n;
+    let different = n + 1;
+    let a = packet(&n);
+    let mut b = packet(&equal);
+    println_i32((a == b) as i32);
+    b.flag = false;
+    println_i32((a == b) as i32);
+    b.flag = true;
+    b.tag = 32;
+    println_i32((a == b) as i32);
+    b.tag = 31;
+    b.rows[1][1] = 99;
+    println_i32((a == b) as i32);
+    b.rows[1][1] = 22;
+    b.reference = &different;
+    println_i32((a == b) as i32);
+    b.reference = &n;
+    println_i32((a == b) as i32);
+}

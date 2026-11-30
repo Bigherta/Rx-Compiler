@@ -1,0 +1,11 @@
+fn rhs(value: i32) -> bool {
+    println_i32(99);
+    value != 0
+}
+
+fn main() {
+    let left = get_i32() != 0;
+    let right = get_i32();
+    let result = left && rhs(right);
+    println_i32(result as i32);
+}

@@ -1,0 +1,26 @@
+const NEG_2048: i32 = -2048;
+const NEG_2049: i32 = -2049;
+
+fn main() {
+    let x = get_i32();
+    let y = get_i32();
+    println_i32(91 & 54);
+    println_i32(2047 & x);
+    println_i32(2048 & x);
+    println_i32(x & NEG_2048);
+    println_i32(x & NEG_2049);
+    println_i32(x & y);
+    println_i32(91 | 54);
+    println_i32(2047 | x);
+    println_i32(2048 | x);
+    println_i32(x | NEG_2048);
+    println_i32(x | NEG_2049);
+    println_i32(x | y);
+    println_i32(91 ^ 54);
+    println_i32(2047 ^ x);
+    println_i32(2048 ^ x);
+    println_i32(x ^ NEG_2048);
+    println_i32(x ^ NEG_2049);
+    println_i32(x ^ y);
+    println_i32(!x);
+}

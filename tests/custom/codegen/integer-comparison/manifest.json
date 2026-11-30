@@ -1,0 +1,34 @@
+[
+  {
+    "source": "ordering.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "ordering-less.in", "output": "ordering-less.out"},
+      {"input": "ordering-greater.in", "output": "ordering-greater.out"},
+      {"input": "ordering-equal.in", "output": "ordering-equal.out"}
+    ],
+    "description": "Signed and unsigned ordering with high-bit operands, equal operands, and constant comparisons."
+  },
+  {
+    "source": "immediates.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "immediates-2048.in", "output": "immediates-2048.out"},
+      {"input": "immediates-4095.in", "output": "immediates-4095.out"},
+      {"input": "immediates-negative.in", "output": "immediates-negative.out"}
+    ],
+    "description": "Compare an SSA value against immediates on either side, including the signed 12-bit immediate boundary for SLTI and SLTIU."
+  },
+  {
+    "source": "equality.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "equality-same.in", "output": "equality-same.out"},
+      {"input": "equality-sign-bit.in", "output": "equality-sign-bit.out"}
+    ],
+    "description": "Signed and unsigned equality and inequality, including operands whose XOR has only the high bit set."
+  }
+]

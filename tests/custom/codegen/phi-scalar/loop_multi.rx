@@ -1,0 +1,15 @@
+fn choose(value: i32) -> i32 {
+    loop {
+        if value < 0 {
+            break -73;
+        }
+        if value == 0 {
+            break 2048;
+        }
+        break value + 50;
+    }
+}
+
+fn main() {
+    println_i32(choose(get_i32()));
+}

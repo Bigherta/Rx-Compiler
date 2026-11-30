@@ -42,6 +42,8 @@ jobs:
 
   ir:
     name: IR regression tests
+    # Opt in only when the compiler can emit LLVM IR.
+    if: ${{ vars.RX_ENABLE_LLVM_IR_CI == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -88,6 +90,48 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ir-test-logs
+          path: target/tests/
+          if-no-files-found: warn
+          retention-days: 14
+
+  codegen:
+    name: Codegen regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gcc-14 g++-14 cmake python3
+
+      - name: Set up xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: '2.9.9'
+
+      - name: Build REIMU
+        env:
+          CC: gcc-14
+          CXX: g++-14
+        run: |
+          xmake f -y -P vendor/REIMU -m release -o "$PWD/target/reimu"
+          xmake -y -P vendor/REIMU
+
+      - name: Run official and custom codegen regression tests
+        # Use the prebuilt simulator so no REIMU rebuild counts against a testcase's timeout.
+        run: |
+          make test STAGE=codegen FILTER=official:codegen,custom:codegen RX_BUILD_JOBS=2 \
+            'RUN=./target/reimu/linux/x86_64/release/reimu --memory=256M --stack=1M -f {output},{runtime} -o {stdout} -p {profile} 1>&2'
+
+      - name: Upload codegen test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codegen-test-logs
           path: target/tests/
           if-no-files-found: warn
           retention-days: 14

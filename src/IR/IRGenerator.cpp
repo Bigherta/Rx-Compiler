@@ -553,8 +553,8 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
   guard.clear();
   auto returnType = std::make_unique<TypeModule>(llvmTypeKind::I1);
   std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>> paramTypes;
-  Operand left = guard.makeSSA(SSAType::Value);
-  Operand right = guard.makeSSA(SSAType::Value);
+  const auto left = guard.makeSSA(SSAType::Value);
+  const auto right = guard.makeSSA(SSAType::Value);
   paramTypes.emplace_back(std::pair{
       std::make_unique<TypeModule>(TypeModule::lowerType(&compareType, false)),
       left});
@@ -848,22 +848,26 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
       auto leftChildOperand = guard.makeSSA(SSAType::Value);
       auto rightChildOperand = guard.makeSSA(SSAType::Value);
       auto aggregateType = TypeModule::lowerType(&compareType, false);
+      const auto &fieldType = symbol->structFields.at(symbol->layoutFields[i]);
       currentBlock->insts.emplace_back(std::make_unique<ExtractvalueInst>(
+          std::make_unique<TypeModule>(
+              TypeModule::lowerType(&fieldType, false)),
           leftChildOperand, std::make_unique<TypeModule>(aggregateType), left,
           std::vector<std::size_t>{i}));
       currentBlock->insts.emplace_back(std::make_unique<ExtractvalueInst>(
+          std::make_unique<TypeModule>(
+              TypeModule::lowerType(&fieldType, false)),
           rightChildOperand, std::make_unique<TypeModule>(aggregateType), right,
           std::vector<std::size_t>{i}));
-      const auto &fieldType = symbol->structFields.at(symbol->layoutFields[i]);
       auto equalLimitSSA = guard.makeSSA(SSAType::Value);
       std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> callParams;
       callParams.emplace_back(
-          std::pair{std::make_unique<TypeModule>(TypeModule::lowerType(
-                        &fieldType, false)),
+          std::pair{std::make_unique<TypeModule>(
+                        TypeModule::lowerType(&fieldType, false)),
                     leftChildOperand});
       callParams.emplace_back(
-          std::pair{std::make_unique<TypeModule>(TypeModule::lowerType(
-                        &fieldType, false)),
+          std::pair{std::make_unique<TypeModule>(
+                        TypeModule::lowerType(&fieldType, false)),
                     rightChildOperand});
       currentBlock->insts.emplace_back(std::make_unique<CallInst>(
           std::make_unique<TypeModule>(llvmTypeKind::I1), equalLimitSSA,
@@ -982,17 +986,16 @@ std::any IRGenerator::visitComparisonExpr(ComparisonExprNode *node) {
     registerEqualFunction(mangling, compareType);
     std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> callParams;
     callParams.emplace_back(
-        std::pair{std::make_unique<TypeModule>(TypeModule::lowerType(
-                      &compareType, false)),
+        std::pair{std::make_unique<TypeModule>(
+                      TypeModule::lowerType(&compareType, false)),
                   *leftOperand});
     callParams.emplace_back(
-        std::pair{std::make_unique<TypeModule>(TypeModule::lowerType(
-                      &compareType, false)),
+        std::pair{std::make_unique<TypeModule>(
+                      TypeModule::lowerType(&compareType, false)),
                   *rightOperand});
     currentBlock->insts.emplace_back(std::make_unique<CallInst>(
         std::make_unique<TypeModule>(llvmTypeKind::I1), valueSSA,
-        mangling + "_equal",
-        std::move(callParams)));
+        mangling + "_equal", std::move(callParams)));
     break;
   }
   case ComparisonOperator::notEqual: {
@@ -1002,17 +1005,16 @@ std::any IRGenerator::visitComparisonExpr(ComparisonExprNode *node) {
     auto equalSSA = guard.makeSSA(SSAType::Value);
     std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> callParams;
     callParams.emplace_back(
-        std::pair{std::make_unique<TypeModule>(TypeModule::lowerType(
-                      &compareType, false)),
+        std::pair{std::make_unique<TypeModule>(
+                      TypeModule::lowerType(&compareType, false)),
                   *leftOperand});
     callParams.emplace_back(
-        std::pair{std::make_unique<TypeModule>(TypeModule::lowerType(
-                      &compareType, false)),
+        std::pair{std::make_unique<TypeModule>(
+                      TypeModule::lowerType(&compareType, false)),
                   *rightOperand});
     currentBlock->insts.emplace_back(std::make_unique<CallInst>(
         std::make_unique<TypeModule>(llvmTypeKind::I1), equalSSA,
-        mangling + "_equal",
-        std::move(callParams)));
+        mangling + "_equal", std::move(callParams)));
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
         BinaryIntergerOperator::Xor,
         std::make_unique<TypeModule>(llvmTypeKind::I1), equalSSA, Operand(1),
@@ -1723,7 +1725,7 @@ std::any IRGenerator::visitInfiniteLoopExpr(InfiniteLoopExprNode *node) {
   return std::optional<Operand>{};
 }
 
-TypeLayout IRGenerator::layout(const TypeModule &type) {
+TypeLayout IRModules::layout(const TypeModule &type) {
   switch (type.kind) {
   case llvmTypeKind::I32:
     return TypeLayout{4, 4};
@@ -1738,18 +1740,21 @@ TypeLayout IRGenerator::layout(const TypeModule &type) {
     return TypeLayout{size, alignment};
   }
   case llvmTypeKind::Struct: {
-    auto *module = modules->structModuleMap.at(type.structName.value());
+    auto *module = structModuleMap.at(type.structName.value());
     std::size_t size = 0;
     std::size_t alignment = 1;
+    std::vector<std::size_t> offset;
+    offset.reserve(module->fields.size());
     for (const auto &field : module->fields) {
       const auto fieldLayout = layout(*field);
       alignment = std::max(alignment, fieldLayout.alignment);
       size = (size + fieldLayout.alignment - 1) / fieldLayout.alignment *
              fieldLayout.alignment;
+      offset.emplace_back(size);
       size += fieldLayout.size;
     }
     size = (size + alignment - 1) / alignment * alignment;
-    return TypeLayout{size, alignment};
+    return TypeLayout{size, alignment, std::move(offset)};
   }
   default:
     std::unreachable();
@@ -1973,7 +1978,8 @@ void IRGenerator::generateBuiltinFunctions() {
         currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
             std::make_unique<TypeModule>(llvmTypeKind::Ptr),
             module->paramTypes.front().second, sourceSSA));
-        auto typeLayout = layout(TypeModule::lowerType(&elementType, false));
+        auto typeLayout =
+            modules->layout(TypeModule::lowerType(&elementType, false));
         auto resultSSA =
             emitAlloc(Operand(typeLayout.size), Operand(typeLayout.alignment));
         auto valueSSA = emitClone(elementType, sourceSSA);
@@ -1987,7 +1993,8 @@ void IRGenerator::generateBuiltinFunctions() {
       }
       case TypeKind::Vec: {
         const auto &elementType = *cloneType.elementType;
-        auto typeLayout = layout(TypeModule::lowerType(&elementType, false));
+        auto typeLayout =
+            modules->layout(TypeModule::lowerType(&elementType, false));
         auto originalPtrSSA = emitVecPtr(module->paramTypes.front().second);
         auto lengthSSA = emitVecLength(module->paramTypes.front().second);
         auto capacitySSA = emitVecCapacity(module->paramTypes.front().second);
@@ -2098,7 +2105,8 @@ void IRGenerator::generateBuiltinFunctions() {
       const auto &newType = module->symbol->returnType;
       if (newType.kind == TypeKind::Box) {
         const auto &elementType = *newType.elementType;
-        auto typeLayout = layout(TypeModule::lowerType(&elementType, false));
+        auto typeLayout =
+            modules->layout(TypeModule::lowerType(&elementType, false));
         auto addrSSA =
             emitAlloc(Operand(typeLayout.size), Operand(typeLayout.alignment));
         currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
@@ -2110,8 +2118,21 @@ void IRGenerator::generateBuiltinFunctions() {
       } else {
         auto vecModule = TypeModule(llvmTypeKind::Struct);
         vecModule.structName = "builtin_Vec";
+        Operand::SSA lastVecSSA("poison");
+        std::vector<std::pair<llvmTypeKind, Operand>> fields{
+            {llvmTypeKind::Ptr, Operand::Null{}},
+            {llvmTypeKind::I32, Operand(0)},
+            {llvmTypeKind::I32, Operand(0)}};
+        for (std::size_t i = 0; i < fields.size(); ++i) {
+          auto newVecSSA = guard.makeSSA(SSAType::Value);
+          currentBlock->insts.emplace_back(std::make_unique<InsertvalueInst>(
+              newVecSSA, std::make_unique<TypeModule>(vecModule), lastVecSSA,
+              std::make_unique<TypeModule>(fields[i].first), fields[i].second,
+              std::vector<std::size_t>{i}));
+          lastVecSSA = newVecSSA;
+        }
         currentBlock->terminator = std::make_unique<ReturnInst>(
-            std::make_unique<TypeModule>(vecModule), Operand::Unit());
+            std::make_unique<TypeModule>(vecModule), lastVecSSA);
       }
       break;
     }
@@ -2133,7 +2154,8 @@ void IRGenerator::generateBuiltinFunctions() {
     case FunctionKind::Push: {
       const auto &vecType = *module->symbol->paramTypes.front().elementType;
       const auto &elementType = *vecType.elementType;
-      auto typeLayout = layout(TypeModule::lowerType(&elementType, false));
+      auto typeLayout =
+          modules->layout(TypeModule::lowerType(&elementType, false));
       const auto &selfSSA = module->paramTypes.front().second;
       auto originalPtrSSA = emitVecPtr(selfSSA);
       auto lengthSSA = emitVecLength(selfSSA);

@@ -61,7 +61,18 @@ add_executable(rx_compiler main.cpp
   Frontend/SemanticResult.hpp
   IR/IRPrinter.hpp
   IR/IRGenerator.cpp
-  IR/IRVisitor.hpp)
+  IR/IRVisitor.hpp
+  IR/IRBaseVisitor.hpp
+  backend/FrameManager.hpp
+  backend/FrameManager.cpp
+  backend/Assemble.hpp
+  backend/Assemble.cpp
+  backend/AssembleVisitor.hpp
+  backend/AssembleBaseVisitor.hpp
+  backend/CodeGenerator.hpp
+  backend/CodeGenerator.cpp
+  backend/AssemblePrinter.hpp)
+target_include_directories(rx_compiler PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/IR")
 target_link_libraries(rx_compiler PRIVATE rx_parser)
 
 option(RX_BUILD_IR_UNIT_TESTS "Build focused IR generator unit tests" OFF)

@@ -1,0 +1,24 @@
+fn clear(data: &mut [bool; 2050], index: usize) -> i32 {
+    data[index] = false;
+    31
+}
+
+fn inspect(mut data: [bool; 2050], changed: i32, _unit: (), _empty: [i32; 0], tail: i32) -> i32 {
+    data[2048] = false;
+    let mut i: usize = 0;
+    let mut count = 0;
+    while i < 2050usize {
+        count += data[i] as i32;
+        i += 1usize;
+    }
+    count * 100 + changed + tail
+}
+
+fn main() {
+    let mut data = [true; 2050];
+    data[0] = false;
+    data[2049] = false;
+    println_i32(inspect(data, clear(&mut data, 2047), (), [], 7));
+    println_i32(data[2046] as i32 * 8 + data[2047] as i32 * 4
+                + data[2048] as i32 * 2 + data[2049] as i32);
+}

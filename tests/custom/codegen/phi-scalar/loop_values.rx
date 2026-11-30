@@ -1,0 +1,25 @@
+fn identity(value: i32) -> i32 {
+    loop { break value; }
+}
+
+fn computed(value: i32) -> i32 {
+    loop { break value + 37; }
+}
+
+fn flag(value: bool) -> bool {
+    loop { break value; }
+}
+
+fn address() -> i32 {
+    let value: i32 = 123456;
+    let ptr: &i32 = loop { break &value; };
+    *ptr
+}
+
+fn main() {
+    println_i32(identity(-12345));
+    println_i32(computed(-12345));
+    println_i32(flag(false) as i32);
+    println_i32(flag(true) as i32);
+    println_i32(address());
+}

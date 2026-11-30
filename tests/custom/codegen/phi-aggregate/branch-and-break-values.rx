@@ -1,0 +1,30 @@
+struct Packet {
+    head: bool,
+    tag: i32,
+    flags: [bool; 2],
+}
+
+fn keep_tag(_empty: [i32; 0], tag: i32) -> i32 { tag }
+
+fn main() {
+    let n = get_i32();
+    let packet = if n > 0 {
+        Packet { head: true, tag: n, flags: [false, true] }
+    } else {
+        Packet { head: false, tag: -n, flags: [true, false] }
+    };
+    let wide = loop {
+        if n == 0 {
+            break [false; 2050];
+        }
+        let mut bytes = [true; 2050];
+        bytes[2047] = n > 0;
+        bytes[2048] = n < 0;
+        break bytes;
+    };
+    let empty: [i32; 0] = if n > 0 { [] } else { [] };
+    println_i32(keep_tag(empty, packet.tag));
+    println_i32(packet.head as i32 * 4 + packet.flags[0] as i32 * 2 + packet.flags[1] as i32);
+    println_i32(wide[0] as i32 * 8 + wide[2047] as i32 * 4
+                + wide[2048] as i32 * 2 + wide[2049] as i32);
+}

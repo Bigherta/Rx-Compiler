@@ -1,0 +1,22 @@
+fn main() {
+    let a = get_i32();
+    let b = get_i32();
+    let u = get_i32() as u32;
+    let v = get_i32() as u32;
+    println_i32(43 / 5);
+    println_i32(43 / b);
+    println_i32(a / 5);
+    println_i32(a / b);
+    println_i32(43 % 5);
+    println_i32(43 % b);
+    println_i32(a % 5);
+    println_i32(a % b);
+    println_i32((43u32 / 5u32) as i32);
+    println_i32((43u32 / v) as i32);
+    println_i32((u / 5u32) as i32);
+    println_i32((u / v) as i32);
+    println_i32((43u32 % 5u32) as i32);
+    println_i32((43u32 % v) as i32);
+    println_i32((u % 5u32) as i32);
+    println_i32((u % v) as i32);
+}

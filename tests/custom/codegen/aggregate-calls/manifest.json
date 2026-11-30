@@ -1,0 +1,26 @@
+[
+  {
+    "source": "argument-snapshot.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Pass a 2050-byte snapshot by value while a later argument and the callee mutate separate copies.",
+    "io": [
+      {
+        "input": null,
+        "output": "argument-snapshot.default.out"
+      }
+    ]
+  },
+  {
+    "source": "return-copies.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Keep two independent large arrays across nested returns and a zero-sized return.",
+    "io": [
+      {
+        "input": "return-copies.default.in",
+        "output": "return-copies.default.out"
+      }
+    ]
+  }
+]

@@ -6,8 +6,12 @@
 #include "RxParser.h"
 #include "SemanticAnalyzer.hpp"
 #include "SymbolCollector.hpp"
+#include "backend/Assemble.hpp"
+#include "backend/AssemblePrinter.hpp"
+#include "backend/CodeGenerator.hpp"
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -18,7 +22,7 @@ int main(int argc, char **argv) {
   bool printAst = false;
   bool checkOnly = false;
   const char *path = nullptr;
-  const char *outputPath = "IR.ll";
+  const char *outputPath = "rx.s";
   bool hasOutputPath = false;
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -134,8 +138,8 @@ int main(int argc, char **argv) {
 
   // Print the available IR after all semantic checks succeed.
   IRModules modules(&analyzer);
-  std::ofstream irFile(outputPath);
-  if (!irFile) {
+  std::ofstream assembleFile(outputPath);
+  if (!assembleFile) {
     std::cerr << "File error: could not open `" << outputPath
               << "` for writing\n";
     return 2;
@@ -145,10 +149,19 @@ int main(int argc, char **argv) {
   generator.generateBuiltinFunctions();
   generator.generateEqualFunctions();
 
-  IRPrinter printer(irFile);
-  modules.accept(&printer);
-  irFile.close();
-  if (!irFile) {
+  Assemble assembly;
+  CodeGenerator codegen(modules, assembly);
+
+  try {
+    modules.accept(&codegen);
+  } catch (const std::runtime_error &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
+  AssemblePrinter printer(assembleFile);
+  assembly.accept(&printer);
+  assembleFile.close();
+  if (!assembleFile) {
     std::cerr << "File error: failed to write `" << outputPath << "`\n";
     return 2;
   }

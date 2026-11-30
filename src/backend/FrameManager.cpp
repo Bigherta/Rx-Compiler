@@ -1,0 +1,171 @@
+#include "FrameManager.hpp"
+#include "IRGenerator.hpp"
+#include <cstddef>
+
+std::any FrameManager::visitPhiInst(PhiInst *inst) {
+  auto resultLayout = distributeLayout(*inst->type);
+  alignUp(resultLayout.alignment);
+  stackOffsetMap.emplace(inst->resultSSA.SSAName,
+                         std::make_pair(stackTag::Value, currentOffset));
+  currentOffset += resultLayout.size;
+  return {};
+}
+
+std::any FrameManager::visitAllocaInst(AllocaInst *inst) {
+  auto objectLayout = modules->layout(*inst->allocaType);
+  alignUp(objectLayout.alignment);
+  stackOffsetMap.emplace(inst->ptrSSA.SSAName,
+                         std::make_pair(stackTag::Addr, currentOffset));
+  currentOffset += objectLayout.size;
+  return {};
+}
+
+std::any FrameManager::visitLoadInst(LoadInst *inst) {
+  auto resultLayout = distributeLayout(*inst->loadType);
+  alignUp(resultLayout.alignment);
+  stackOffsetMap.emplace(inst->valueSSA.SSAName,
+                         std::make_pair(stackTag::Value, currentOffset));
+  currentOffset += resultLayout.size;
+  return {};
+}
+
+std::any FrameManager::visitBinaryInst(BinaryInst *inst) {
+  auto resultLayout = distributeLayout(*inst->type);
+  alignUp(resultLayout.alignment);
+  stackOffsetMap.emplace(inst->resultPtr.SSAName,
+                         std::make_pair(stackTag::Value, currentOffset));
+  currentOffset += resultLayout.size;
+  return {};
+}
+
+std::any FrameManager::visitICmpInst(ICmpInst *inst) {
+  auto resultLayout = distributeLayout(TypeModule(llvmTypeKind::I1));
+  alignUp(resultLayout.alignment);
+  stackOffsetMap.emplace(inst->resultPtr.SSAName,
+                         std::make_pair(stackTag::Value, currentOffset));
+  currentOffset += resultLayout.size;
+  return {};
+}
+
+std::any FrameManager::visitCastInst(CastInst *inst) {
+  auto resultLayout = distributeLayout(*inst->toType);
+  alignUp(resultLayout.alignment);
+  stackOffsetMap.emplace(inst->resultPtr.SSAName,
+                         std::make_pair(stackTag::Value, currentOffset));
+  currentOffset += resultLayout.size;
+  return {};
+}
+
+std::any FrameManager::visitCallInst(CallInst *inst) {
+  if (currentFunction) {
+    currentFunction->hasCall = true;
+  }
+  if (inst->resultPtr) {
+    auto resultLayout = distributeLayout(*inst->resultType);
+    alignUp(resultLayout.alignment);
+    stackOffsetMap.emplace((*inst->resultPtr).SSAName,
+                           std::make_pair(stackTag::Value, currentOffset));
+    currentOffset += resultLayout.size;
+  }
+  return {};
+}
+
+std::any FrameManager::visitGEPInst(GEPInst *inst) {
+  auto resultLayout = distributeLayout(TypeModule(llvmTypeKind::Ptr));
+  alignUp(resultLayout.alignment);
+  stackOffsetMap.emplace(inst->resultPtr.SSAName,
+                         std::make_pair(stackTag::Value, currentOffset));
+  currentOffset += resultLayout.size;
+  return {};
+}
+
+std::any FrameManager::visitInsertvalueInst(InsertvalueInst *inst) {
+  auto resultLayout = distributeLayout(*inst->aggregateType);
+  alignUp(resultLayout.alignment);
+  stackOffsetMap.emplace(inst->resultPtr.SSAName,
+                         std::make_pair(stackTag::Value, currentOffset));
+  currentOffset += resultLayout.size;
+  return {};
+}
+
+std::any FrameManager::visitExtractvalueInst(ExtractvalueInst *inst) {
+  auto resultLayout = distributeLayout(*inst->extractType);
+  alignUp(resultLayout.alignment);
+  stackOffsetMap.emplace(inst->resultPtr.SSAName,
+                         std::make_pair(stackTag::Value, currentOffset));
+  currentOffset += resultLayout.size;
+  return {};
+}
+
+TypeLayout FrameManager::distributeLayout(const TypeModule &type) const {
+  switch (type.kind) {
+  case llvmTypeKind::I32:
+  case llvmTypeKind::I8:
+  case llvmTypeKind::Ptr:
+  case llvmTypeKind::I1:
+    return {4, 4};
+  case llvmTypeKind::Array:
+  case llvmTypeKind::Struct:
+    return modules->layout(type);
+  default:
+    std::unreachable();
+  }
+}
+
+void FrameManager::alignUp(std::size_t alignment) {
+  currentOffset = (currentOffset + alignment - 1) / alignment * alignment;
+}
+
+std::any FrameManager::visitFunctionModule(FunctionModule *node) {
+  currentFunction = node;
+  std::size_t maxCallSize = 0;
+  for (const auto &[blockName, basicBlock] : node->basicBlocks) {
+    for (const auto &inst : basicBlock->insts) {
+      if (auto *callInst = dynamic_cast<CallInst *>(inst.get())) {
+        if (callInst->params.size() > 8) {
+          maxCallSize =
+              std::max(maxCallSize, (callInst->params.size() - 8) << 2);
+        }
+      }
+    }
+  }
+  currentOffset = maxCallSize;
+  for (const auto &[type, paramSSA] : node->paramTypes) {
+    auto resultLayout = distributeLayout(*type);
+    alignUp(resultLayout.alignment);
+    stackOffsetMap.emplace(paramSSA.SSAName,
+                           std::make_pair(stackTag::Value, currentOffset));
+    currentOffset += resultLayout.size;
+  }
+  std::size_t maxPhiSize = 0;
+  for (const auto &[blockName, basicBlock] : node->basicBlocks) {
+    std::size_t currentPhiSize = 0;
+    for (const auto &phi : basicBlock->phis) {
+      auto layout = distributeLayout(*phi->type);
+      currentPhiSize = (currentPhiSize + layout.alignment - 1) /
+                       layout.alignment * layout.alignment;
+      currentPhiSize += layout.size;
+    }
+    maxPhiSize = std::max(maxPhiSize, currentPhiSize);
+    basicBlock->accept(this);
+  }
+  alignUp(4);
+  phiStartOffset = currentOffset;
+  currentOffset += maxPhiSize;
+  if (node->hasCall) {
+    alignUp(4);
+    currentOffset += 4;
+  } // slot for ra
+  frameSize = ((currentOffset + 15) >> 4) << 4;
+  return {};
+}
+
+std::any FrameManager::visitBasicBlock(BasicBlock *node) {
+  for (const auto &phi : node->phis) {
+    phi->accept(this);
+  }
+  for (const auto &inst : node->insts) {
+    inst->accept(this);
+  }
+  return {};
+}

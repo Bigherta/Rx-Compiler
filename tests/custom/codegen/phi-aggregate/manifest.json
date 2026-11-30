@@ -1,0 +1,22 @@
+[
+  {
+    "source": "branch-and-break-values.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Merge a padded struct, a 2050-byte array from value-bearing breaks and a zero-sized array.",
+    "io": [
+      {
+        "input": "branch-and-break-values.positive.in",
+        "output": "branch-and-break-values.positive.out"
+      },
+      {
+        "input": "branch-and-break-values.negative.in",
+        "output": "branch-and-break-values.negative.out"
+      },
+      {
+        "input": "branch-and-break-values.zero.in",
+        "output": "branch-and-break-values.zero.out"
+      }
+    ]
+  }
+]

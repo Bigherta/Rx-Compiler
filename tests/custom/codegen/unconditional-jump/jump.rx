@@ -1,0 +1,13 @@
+fn main() {
+    println_i32(10);
+    loop {
+        println_i32(20);
+        loop {
+            println_i32(30);
+            break;
+        }
+        println_i32(40);
+        break;
+    }
+    println_i32(50);
+}

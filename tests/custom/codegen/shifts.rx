@@ -1,0 +1,17 @@
+fn main() {
+    let x = get_i32();
+    let count = get_i32();
+    let u = x as u32;
+    println_i32(3 << 2);
+    println_i32(3 << count);
+    println_i32(x << 3);
+    println_i32(x << count);
+    println_i32(64 >> 2);
+    println_i32(64 >> count);
+    println_i32(x >> 3);
+    println_i32(x >> count);
+    println_i32((64u32 >> 2) as i32);
+    println_i32((64u32 >> count) as i32);
+    println_i32((u >> 3) as i32);
+    println_i32((u >> count) as i32);
+}

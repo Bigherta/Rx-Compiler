@@ -136,6 +136,12 @@ struct TypeModule : public Module {
   }
 };
 
+struct TypeLayout {
+  std::size_t size;
+  std::size_t alignment;
+  std::optional<std::vector<std::size_t>> fieldOffset;
+};
+
 struct StructModule : public Module {
   std::string structName;
   std::vector<std::unique_ptr<TypeModule>> fields;
@@ -166,13 +172,26 @@ struct Operand {
     std::variant<long long, bool> constValue;
     Immediate(long long value) : constValue(value) {}
     Immediate(std::variant<long long, bool> &&value) : constValue(value) {}
+    int getValue() const {
+      if (std::holds_alternative<long long>(constValue)) {
+        return static_cast<int>(std::get<long long>(constValue));
+      } else {
+        if (std::get<bool>(constValue)) {
+          return 1;
+        } else {
+          return 0;
+        }
+      }
+    }
   };
   struct Unit {};
-  std::variant<SSA, Immediate, Unit> operand;
+  struct Null {};
+  std::variant<SSA, Immediate, Unit, Null> operand;
   Operand(long long value) : operand(Immediate(value)) {}
   Operand(const SSA &ssa) : operand(ssa) {};
   Operand(const Immediate &immediate) : operand(immediate) {};
   Operand(Unit unit) : operand(unit) {};
+  Operand(Null null) : operand(null) {};
   std::any accept(IRVisitor *visitor);
 };
 
@@ -278,7 +297,6 @@ struct ICmpInst : public Instruction {
 enum class CastOperator {
   Trunc,
   ZExt,
-  SExt,
 };
 struct CastInst : public Instruction {
   CastOperator opKind;
@@ -347,14 +365,17 @@ struct InsertvalueInst : public Instruction {
 struct ExtractvalueInst : public Instruction {
   Operand::SSA resultPtr;
   std::unique_ptr<TypeModule> aggregateType;
-  Operand aggregateValue;
+  Operand::SSA aggregateValue;
   std::vector<std::size_t> indexOfElements;
-  ExtractvalueInst(const Operand::SSA &result,
+  std::unique_ptr<TypeModule> extractType;
+  ExtractvalueInst(std::unique_ptr<TypeModule> &&extract,
+                   const Operand::SSA &result,
                    std::unique_ptr<TypeModule> &&aggregate,
-                   const Operand &aggregateValue,
+                   const Operand::SSA &aggregateValue,
                    std::vector<std::size_t> &&indices)
-      : resultPtr(result), aggregateType(std::move(aggregate)),
-        aggregateValue(aggregateValue), indexOfElements(std::move(indices)) {}
+      : extractType(std::move(extract)), resultPtr(result),
+        aggregateType(std::move(aggregate)), aggregateValue(aggregateValue),
+        indexOfElements(std::move(indices)) {}
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -409,6 +430,7 @@ struct FunctionModule : public Module {
   std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>> paramTypes;
   std::unordered_map<std::string, std::unique_ptr<BasicBlock>> basicBlocks;
   BasicBlock *entry = nullptr;
+  bool hasCall = false;
   FunctionModule(FunctionSymbol *symbol)
       : symbol(symbol), state(functionState::Declared),
         functionName(symbol->mangledName),
@@ -502,6 +524,7 @@ struct IRModules : public Module {
     addRxItems(analyzer);
   }
   void addRxItems(const SemanticAnalyzer *);
+  TypeLayout layout(const TypeModule &type);
 };
 
 enum class SSAType {
@@ -544,11 +567,6 @@ struct LoopContextRecord {
   std::optional<std::vector<std::pair<Operand, BasicBlock *>>> phiBlocks{};
   bool willExit = false;
 };
-
-struct TypeLayout {
-  std::size_t size;
-  std::size_t alignment;
-};
 class IRGenerator : public ASTBaseVisitor {
 private:
   IRModules *modules = nullptr;
@@ -571,7 +589,6 @@ private:
   void registerEqualFunction(const std::string &, const Type &);
   bool generateIfExpr(IfExprNode *, BasicBlock *, const Operand &,
                       std::vector<std::pair<Operand, BasicBlock *>> *);
-  TypeLayout layout(const TypeModule &type);
 
 public:
   explicit IRGenerator(IRModules &modules) : modules(&modules) {}

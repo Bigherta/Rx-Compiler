@@ -1,0 +1,10 @@
+fn main() {
+    let x = get_i32();
+    let y = get_i32();
+    let ux = x as u32;
+    let uy = y as u32;
+    println_i32((x == y) as i32);
+    println_i32((x != y) as i32);
+    println_i32((ux == uy) as i32);
+    println_i32((ux != uy) as i32);
+}

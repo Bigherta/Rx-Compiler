@@ -1,0 +1,18 @@
+[
+  {
+    "source": "stack-arguments.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Calls with different stack argument counts preserve live locals in a large frame and pass empty and nonempty aggregates.",
+    "io": [
+      {
+        "input": "stack-arguments.wide.in",
+        "output": "stack-arguments.wide.out"
+      },
+      {
+        "input": "stack-arguments.short.in",
+        "output": "stack-arguments.short.out"
+      }
+    ]
+  }
+]

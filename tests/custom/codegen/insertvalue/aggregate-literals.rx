@@ -1,0 +1,36 @@
+struct Packet<'a> {
+    first: bool,
+    flags: [bool; 3],
+    number: i32,
+    matrix: [[i32; 3]; 2],
+    target: &'a i32,
+    empty: [i32; 0],
+    unit: (),
+    tail: bool,
+}
+
+fn main() {
+    let n = get_i32();
+    let opposite = -n;
+    let mut words = [41, n, opposite];
+    let packet = Packet {
+        number: n,
+        tail: true,
+        unit: (),
+        target: &opposite,
+        first: false,
+        matrix: [words, [13, 17, 19]],
+        empty: [],
+        flags: [true, false, true],
+    };
+    words[1] = 99;
+    println_i32(packet.number);
+    println_i32(packet.matrix[0][0]);
+    println_i32(packet.matrix[0][1]);
+    println_i32(packet.matrix[0][2]);
+    println_i32(packet.matrix[1][2]);
+    println_i32(*packet.target);
+    println_i32(packet.first as i32 * 16 + packet.flags[0] as i32 * 8
+                + packet.flags[1] as i32 * 4 + packet.flags[2] as i32 * 2 + packet.tail as i32);
+    println_i32(words[1]);
+}

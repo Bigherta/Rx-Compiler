@@ -66,7 +66,7 @@ Vec 输入改由合法 Rx `new/push` 构造，原用例名中的容量/布局描
 不表示能通过 Rx 强制构造或断言原 LLVM fixture 的精确内部状态。
 有意发散的函数只生成代码，不从 `main` 调用；不新增对 Rx UB 的要求。
 
-遗留 `runtime.c`/`runtime.s` 和 `operand_indices.cpp` 是旧测试的辅助资料，
+遗留 `runtime.c`/`runtime.s` 是旧测试的辅助资料，
 不参与当前清单执行，不能替换产品运行时。
 
 新增测试直接添加源码、独立预期输出和清单条目，不再创建专项运行脚本。

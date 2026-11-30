@@ -137,8 +137,10 @@ public:
       } else {
         out << (std::get<bool>(value) ? 1 : 0);
       }
-    } else {
+    } else if (std::holds_alternative<Operand::Unit>(operand->operand)){
       out << "zeroinitializer";
+    } else{
+      out << "null";
     }
     return {};
   }
@@ -289,9 +291,6 @@ public:
     case CastOperator::ZExt:
       out << "zext";
       break;
-    case CastOperator::SExt:
-      out << "sext";
-      break;
     }
     out << " ";
     inst->fromType->accept(this);
@@ -356,7 +355,8 @@ public:
     out << "%" << inst->resultPtr.SSAName << " = extractvalue ";
     inst->aggregateType->accept(this);
     out << ' ';
-    inst->aggregateValue.accept(this);
+    Operand aggregateValue(inst->aggregateValue);
+    aggregateValue.accept(this);
     for (auto &index : inst->indexOfElements) {
       out << ", " << index;
     }

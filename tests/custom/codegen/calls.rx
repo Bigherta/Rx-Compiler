@@ -1,0 +1,24 @@
+fn zero() -> i32 { 21 }
+fn one(a: i32) -> i32 { a * 2 }
+fn eight(a: i32, b: i32, c: i32, d: i32,
+         e: i32, f: i32, g: i32, h: i32) -> i32 {
+    a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8
+}
+fn forward(x: i32) -> i32 {
+    one(x) + zero()
+}
+fn print_pair(a: i32, b: i32) {
+    println_i32(a);
+    println_i32(b);
+}
+
+fn main() {
+    let x = get_i32();
+    println_i32(zero());
+    println_i32(one(x));
+    println_i32(forward(x));
+    println_i32(eight(1, 2, 3, 4, 5, 6, 7, 8));
+    println_i32(eight(x, 2, 3, 4, 5, 6, 7, 8));
+    println_i32(eight(1, 2, 3, 4, 5, 6, 7, x));
+    print_pair(one(x), forward(x));
+}

@@ -1,0 +1,21 @@
+#[derive(PartialEq, Eq)]
+struct Wide {
+    prefix: [bool; 2047],
+    first: [bool; 1],
+    second: [bool; 2],
+}
+
+fn wide() -> Wide {
+    Wide { prefix: [false; 2047], first: [true], second: [false, true] }
+}
+
+fn main() {
+    let a = wide();
+    let mut b = wide();
+    println_i32((a == b) as i32);
+    b.first[0] = false;
+    println_i32((a == b) as i32);
+    b.first[0] = true;
+    b.second[1] = false;
+    println_i32((a == b) as i32);
+}

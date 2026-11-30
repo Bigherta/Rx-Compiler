@@ -1,0 +1,17 @@
+fn main() {
+    let a = get_i32();
+    let b = get_i32();
+    println_i32(13 + 29);
+    println_i32(37 + a);
+    println_i32(a + 37);
+    println_i32(a + b);
+    println_i32(61 - 19);
+    println_i32(61 - a);
+    println_i32(a - 61);
+    println_i32(a - b);
+    println_i32(7 * 9);
+    println_i32(7 * a);
+    println_i32(a * 7);
+    println_i32(a * b);
+    println_i32(-a);
+}

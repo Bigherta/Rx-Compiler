@@ -1,0 +1,7 @@
+fn choose(flag: bool) -> i32 {
+    (flag || { return 7; false }) as i32
+}
+
+fn main() {
+    println_i32(choose(get_i32() != 0));
+}

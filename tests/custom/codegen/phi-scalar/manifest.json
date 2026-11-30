@@ -1,0 +1,93 @@
+[
+  {
+    "source": "loop_constants.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": null, "output": "loop_constants.out"}],
+    "description": "Single-predecessor scalar phi transfers of integer constants over unconditional edges."
+  },
+  {
+    "source": "loop_values.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": null, "output": "loop_values.out"}],
+    "description": "Single-predecessor phi transfers of integer SSA values, computed values, booleans and addresses."
+  },
+  {
+    "source": "if_values.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "negative.in", "output": "negative.out"},
+      {"input": "zero.in", "output": "zero.out"},
+      {"input": "positive.in", "output": "positive.out"}
+    ],
+    "description": "One integer phi with three incoming branches and both constant and SSA values."
+  },
+  {
+    "source": "if_single_incoming.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "negative.in", "output": "single_negative.out"},
+      {"input": "zero.in", "output": "single_zero.out"},
+      {"input": "positive.in", "output": "single_positive.out"}
+    ],
+    "description": "An if-expression phi with one surviving incoming edge and an early-return path."
+  },
+  {
+    "source": "loop_multi.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "negative.in", "output": "negative.out"},
+      {"input": "zero.in", "output": "zero.out"},
+      {"input": "positive.in", "output": "positive.out"}
+    ],
+    "description": "One loop-exit integer phi with three break predecessors."
+  },
+  {
+    "source": "logic_and.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "bool_00.in", "output": "false.out"},
+      {"input": "bool_01.in", "output": "false.out"},
+      {"input": "bool_10.in", "output": "rhs_false.out"},
+      {"input": "bool_11.in", "output": "rhs_true.out"}
+    ],
+    "description": "A boolean phi on the conditional short-circuit edge and unconditional RHS edge of &&."
+  },
+  {
+    "source": "logic_or.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "bool_00.in", "output": "rhs_false.out"},
+      {"input": "bool_01.in", "output": "rhs_true.out"},
+      {"input": "bool_10.in", "output": "true.out"},
+      {"input": "bool_11.in", "output": "true.out"}
+    ],
+    "description": "A boolean phi on the conditional short-circuit edge and unconditional RHS edge of ||."
+  },
+  {
+    "source": "logic_return_and.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "zero.in", "output": "false.out"},
+      {"input": "positive.in", "output": "seven.out"}
+    ],
+    "description": "A one-predecessor boolean phi on the && short-circuit edge; the RHS returns early."
+  },
+  {
+    "source": "logic_return_or.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "zero.in", "output": "seven.out"},
+      {"input": "positive.in", "output": "true.out"}
+    ],
+    "description": "A one-predecessor boolean phi on the || short-circuit edge; the RHS returns early."
+  }
+]

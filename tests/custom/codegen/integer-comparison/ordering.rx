@@ -1,0 +1,20 @@
+fn main() {
+    let x = get_i32();
+    let y = get_i32();
+    let ux = x as u32;
+    let uy = y as u32;
+    println_i32((x < y) as i32);
+    println_i32((x <= y) as i32);
+    println_i32((x > y) as i32);
+    println_i32((x >= y) as i32);
+    println_i32((ux < uy) as i32);
+    println_i32((ux <= uy) as i32);
+    println_i32((ux > uy) as i32);
+    println_i32((ux >= uy) as i32);
+    println_i32(((x as isize) < (y as isize)) as i32);
+    println_i32(((x as isize) >= (y as isize)) as i32);
+    println_i32(((x as usize) > (y as usize)) as i32);
+    println_i32(((x as usize) <= (y as usize)) as i32);
+    println_i32((1i32 > 2i32) as i32);
+    println_i32((4294967295u32 > 1u32) as i32);
+}

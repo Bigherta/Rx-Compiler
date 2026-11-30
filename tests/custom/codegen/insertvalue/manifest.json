@@ -1,0 +1,14 @@
+[
+  {
+    "source": "aggregate-literals.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Array and out-of-order struct literals preserve nested values, references, byte fields and fields beside zero-sized members.",
+    "io": [
+      {
+        "input": "aggregate-literals.default.in",
+        "output": "aggregate-literals.default.out"
+      }
+    ]
+  }
+]

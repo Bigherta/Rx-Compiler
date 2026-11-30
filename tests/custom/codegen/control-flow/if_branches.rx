@@ -1,0 +1,30 @@
+fn inspect(value: i32) {
+    println_i32(100);
+    if value == 0 {
+        println_i32(10);
+    } else {
+        println_i32(20);
+    }
+    if value < 0 {
+        println_i32(30);
+    }
+    if true {
+        println_i32(40);
+    } else {
+        println_i32(41);
+    }
+    if false {
+        println_i32(50);
+    } else {
+        println_i32(51);
+    }
+    if value == -5 {
+        println_i32(70);
+        return;
+    }
+    println_i32(80);
+}
+
+fn main() {
+    inspect(get_i32());
+}

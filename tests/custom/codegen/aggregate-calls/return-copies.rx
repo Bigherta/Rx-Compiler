@@ -1,0 +1,31 @@
+fn build(n: i32) -> [bool; 2050] {
+    let mut result = [false; 2050];
+    result[0] = n > 0;
+    result[1024] = n != 0;
+    result[2047] = n < 0;
+    result[2048] = true;
+    result[2049] = n > 0;
+    result
+}
+
+fn forward(n: i32) -> [bool; 2050] { build(n) }
+fn empty() -> [i32; 0] { [] }
+
+fn report(data: &[bool; 2050], _empty: [i32; 0]) {
+    let mut i: usize = 0;
+    let mut count = 0;
+    while i < 2050usize {
+        count += data[i] as i32;
+        i += 1usize;
+    }
+    println_i32(count * 100 + data[0] as i32 + data[1024] as i32 * 2
+                + data[2047] as i32 * 4 + data[2048] as i32 * 8 + data[2049] as i32 * 16);
+}
+
+fn main() {
+    let n = get_i32();
+    let a = forward(n);
+    let b = forward(-n);
+    report(&a, empty());
+    report(&b, empty());
+}
