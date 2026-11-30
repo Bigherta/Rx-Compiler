@@ -18,8 +18,7 @@ BUILD = cmake -S . -B target/oj-build -DCMAKE_BUILD_TYPE=Release \
 SEMANTIC = ./target/oj-build/src/rx_compiler --check {source}
 
 # Required for IR tests: write RV32 LLVM IR to {output} (.ll).
-# Override IR for these tests if the current compiler only emits assembly.
-IR = ./target/oj-build/src/rx_compiler {source} -o {output}
+IR = ./target/oj-build/src/rx_compiler --emit-ir {source} -o {output}
 
 # Required for codegen/optimization tests: write RV32IM assembly to {output} (.s).
 CODEGEN = ./target/oj-build/src/rx_compiler {source} -o {output}

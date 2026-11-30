@@ -41,16 +41,14 @@ OJ 的 `BUILD` 配置启用 `RX_USE_SYSTEM_ANTLR=ON`，直接链接评测环境�
 
 ## 运行测试
 
-测试命令在 [`config.mk`](config.mk) 中配置，根目录 Makefile 调用 Python 测试运行器。当前 `SEMANTIC` 使用本项目编译器的 `--check` 模式，仅进行前端检查；`IR` 使用本项目编译器的 `-o {output}` 输出 LLVM IR；`CODEGEN` 仍使用参考 `rustc`。默认不指定 `-o` 时，编译器保持输出当前目录下的 `IR.ll`。默认 `BUILD` 链接系统 ANTLR runtime。本地若使用上述 `build` 目录中的随仓库 runtime 构建产物，可运行 `make test BUILD= SEMANTIC='./build/src/rx_compiler --check {source}' FILTER=official:semantic STAGE=semantic`。
+测试命令在 [`config.mk`](config.mk) 中配置，根目录 Makefile 调用 Python 测试运行器。`SEMANTIC` 使用 `--check` 仅做前端检查；`IR` 使用 `--emit-ir` 输出 LLVM IR；`CODEGEN` 使用本项目编译器默认输出 RV32IM 汇编。两种输出模式都支持 `-o`；省略时分别写入 `IR.ll` 和 `rx.s`。默认 `BUILD` 链接系统 ANTLR runtime。本地若使用上述 `build` 目录中的随仓库 runtime 构建产物，可运行 `make test BUILD= SEMANTIC='./build/src/rx_compiler --check {source}' FILTER=official:semantic STAGE=semantic`。
 
-运行测试前，需要准备 Python 3 和 xmake；IR 测试还需要 `clang-22`。参考 `CODEGEN` 命令另外需要 Rust 工具链及 `riscv32im-unknown-none-elf` target。REIMU 首次构建命令如下：
+运行测试前，需要准备 Python 3 和 xmake；IR 测试还需要 `clang-22`。REIMU 首次构建命令如下：
 
 ```sh
 xmake f -y -P vendor/REIMU -m release -o target/reimu
 xmake -y -P vendor/REIMU
 ```
-
-使用参考 `CODEGEN` 时，另需运行 `rustup target add riscv32im-unknown-none-elf`。
 
 运行全部测试：
 
@@ -64,6 +62,7 @@ make test
 make test FILTER=official:semantic
 make test FILTER=custom
 make test STAGE=ir
+make test STAGE=codegen
 make test VERBOSE=true
 ```
 

@@ -22,8 +22,8 @@ make test FILTER=custom:codegen STAGE=codegen
 默认会构建编译器并复制运行时。已有编译器时，可以用
 `'BUILD=cp vendor/runtime/runtime.s {runtime}'` 跳过构建并保留运行时。
 
-运行器会为 `codegen` 清单自动派生 `ir` 阶段；当前分支的编译器输出的是汇编，
-因此本套测试要显式选择 `STAGE=codegen`，不要把派生的 IR 测试当成汇编测试。
+运行器会为 `codegen` 清单自动派生 `ir` 阶段。选择 `STAGE=codegen` 只跑汇编后端；
+省略 `STAGE` 则也会通过 `--emit-ir` 和 Clang 运行派生的 IR 测试。
 失败日志、汇编和实际输出保存在 `target/tests/run-*/`。
 
 ## 覆盖范围

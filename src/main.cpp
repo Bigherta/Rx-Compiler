@@ -21,21 +21,22 @@ int main(int argc, char **argv) {
   // Parse command-line arguments.
   bool printAst = false;
   bool checkOnly = false;
+  bool emitIR = false;
   const char *path = nullptr;
-  const char *outputPath = "rx.s";
-  bool hasOutputPath = false;
+  const char *outputPath = nullptr;
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--ast") {
       printAst = true;
     } else if (arg == "--check") {
       checkOnly = true;
+    } else if (arg == "--emit-ir") {
+      emitIR = true;
     } else if (arg == "-o") {
-      if (hasOutputPath || ++i == argc) {
+      if (outputPath || ++i == argc) {
         return 2;
       }
       outputPath = argv[i];
-      hasOutputPath = true;
     } else if (arg.starts_with('-')) {
       return 2;
     } else if (path == nullptr) {
@@ -44,8 +45,11 @@ int main(int argc, char **argv) {
       return 2;
     }
   }
-  if (path == nullptr || (checkOnly && hasOutputPath)) {
+  if (path == nullptr || (checkOnly && (outputPath || emitIR))) {
     return 2;
+  }
+  if (!outputPath) {
+    outputPath = emitIR ? "IR.ll" : "rx.s";
   }
 
   // Read the source file.
@@ -136,10 +140,10 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-  // Print the available IR after all semantic checks succeed.
+  // Both output modes use the same IR.
   IRModules modules(&analyzer);
-  std::ofstream assembleFile(outputPath);
-  if (!assembleFile) {
+  std::ofstream outputFile(outputPath);
+  if (!outputFile) {
     std::cerr << "File error: could not open `" << outputPath
               << "` for writing\n";
     return 2;
@@ -149,19 +153,23 @@ int main(int argc, char **argv) {
   generator.generateBuiltinFunctions();
   generator.generateEqualFunctions();
 
-  Assemble assembly;
-  CodeGenerator codegen(modules, assembly);
-
-  try {
-    modules.accept(&codegen);
-  } catch (const std::runtime_error &error) {
-    std::cerr << error.what() << '\n';
-    return 1;
+  if (emitIR) {
+    IRPrinter printer(outputFile);
+    modules.accept(&printer);
+  } else {
+    Assemble assembly;
+    CodeGenerator codegen(modules, assembly);
+    try {
+      modules.accept(&codegen);
+    } catch (const std::runtime_error &error) {
+      std::cerr << error.what() << '\n';
+      return 1;
+    }
+    AssemblePrinter printer(outputFile);
+    assembly.accept(&printer);
   }
-  AssemblePrinter printer(assembleFile);
-  assembly.accept(&printer);
-  assembleFile.close();
-  if (!assembleFile) {
+  outputFile.close();
+  if (!outputFile) {
     std::cerr << "File error: failed to write `" << outputPath << "`\n";
     return 2;
   }

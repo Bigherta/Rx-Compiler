@@ -42,8 +42,6 @@ jobs:
 
   ir:
     name: IR regression tests
-    # Opt in only when the compiler can emit LLVM IR.
-    if: ${{ vars.RX_ENABLE_LLVM_IR_CI == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -63,13 +61,15 @@ jobs:
         with:
           xmake-version: '2.9.9'
 
-      - name: Build REIMU
+      - name: Build and install REIMU
         env:
           CC: gcc-14
           CXX: g++-14
         run: |
-          xmake f -y -P vendor/REIMU -m release -o target/reimu
+          xmake f -y -P vendor/REIMU -m release
           xmake -y -P vendor/REIMU
+          xmake install -y -P vendor/REIMU -o "$PWD/target/reimu-install" reimu
+          test -x ./target/reimu-install/bin/reimu
 
       - name: Build Rx compiler
         run: |
@@ -79,11 +79,11 @@ jobs:
           cmake --build target/oj-build --target rx_compiler -j2
 
       - name: Run official and custom IR regression tests
-        # BUILD must populate the runner's fresh {runtime}, even with a prebuilt compiler.
+        # Use the installed simulator and supply the runtime for the prebuilt compiler.
         run: |
           make test STAGE=ir CLANG=clang-22 \
-            'IR=./target/oj-build/src/rx_compiler {source} -o {output}' \
-            'BUILD=clang-22 --target=riscv32-unknown-elf -march=rv32im -mabi=ilp32 -O2 -fno-builtin -S vendor/runtime/runtime.c -o {runtime}'
+            'BUILD=clang-22 --target=riscv32-unknown-elf -march=rv32im -mabi=ilp32 -O2 -fno-builtin -S vendor/runtime/runtime.c -o {runtime}' \
+            'RUN=./target/reimu-install/bin/reimu --memory=256M --stack=1M -f {output},{runtime} -o {stdout} -p {profile} 1>&2'
 
       - name: Upload IR test logs
         if: always()
