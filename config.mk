@@ -10,7 +10,7 @@ CLANG ?= clang-22
 RX_BUILD_JOBS ?= 1
 BUILD = cmake -S . -B target/oj-build -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_CXX_COMPILER=g++-14 \
-    -DRX_FAST_BUILD=ON -DRX_USE_SYSTEM_ANTLR=OFF && \
+    -DRX_FAST_BUILD=ON -DRX_USE_SYSTEM_ANTLR=ON && \
     cmake --build target/oj-build --target rx_compiler -j$(RX_BUILD_JOBS) && \
     cp vendor/runtime/runtime.s {runtime}
 

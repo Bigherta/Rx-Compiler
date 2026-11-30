@@ -113,19 +113,29 @@ jobs:
         with:
           xmake-version: '2.9.9'
 
-      - name: Build REIMU
+      - name: Build and install REIMU
         env:
           CC: gcc-14
           CXX: g++-14
         run: |
-          xmake f -y -P vendor/REIMU -m release -o "$PWD/target/reimu"
+          xmake f -y -P vendor/REIMU -m release
           xmake -y -P vendor/REIMU
+          xmake install -y -P vendor/REIMU -o "$PWD/target/reimu-install" reimu
+          test -x ./target/reimu-install/bin/reimu
+
+      - name: Build Rx compiler
+        run: |
+          cmake -S . -B target/oj-build \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-14 \
+            -DRX_USE_SYSTEM_ANTLR=OFF -DRX_FAST_BUILD=ON
+          cmake --build target/oj-build --target rx_compiler -j2
 
       - name: Run official and custom codegen regression tests
-        # Use the prebuilt simulator so no REIMU rebuild counts against a testcase's timeout.
+        # Use the installed simulator and supply the runtime for the prebuilt compiler.
         run: |
-          make test STAGE=codegen FILTER=official:codegen,custom:codegen RX_BUILD_JOBS=2 \
-            'RUN=./target/reimu/linux/x86_64/release/reimu --memory=256M --stack=1M -f {output},{runtime} -o {stdout} -p {profile} 1>&2'
+          make test STAGE=codegen FILTER=official:codegen,custom:codegen \
+            'BUILD=cp vendor/runtime/runtime.s {runtime}' \
+            'RUN=./target/reimu-install/bin/reimu --memory=256M --stack=1M -f {output},{runtime} -o {stdout} -p {profile} 1>&2'
 
       - name: Upload codegen test logs
         if: always()
