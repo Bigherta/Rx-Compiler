@@ -115,7 +115,7 @@ std::any CodeGenerator::visitBasicBlock(BasicBlock *block) {
 std::any CodeGenerator::visitLoadInst(LoadInst *inst) {
   const auto &[ptrTag, ptrOffset] =
       manager.stackOffsetMap.at(inst->ptrSSA.SSAName);
-  const auto valueOffset = emitOperandOffset(inst->valueSSA);
+  const auto valueOffset = emitOperandOffset(inst->resultSSA);
   switch (ptrTag) {
   case stackTag::Addr: {
     if (inst->loadType->kind == llvmTypeKind::I32 ||

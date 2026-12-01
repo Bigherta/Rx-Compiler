@@ -198,6 +198,7 @@ struct Operand {
 struct Instruction {
   virtual ~Instruction() = default;
   virtual std::any accept(IRVisitor *visitor) = 0;
+  bool isDead = false;
 };
 
 struct BasicBlock;
@@ -224,10 +225,10 @@ struct AllocaInst : public Instruction {
 struct LoadInst : public Instruction {
   std::unique_ptr<TypeModule> loadType;
   Operand::SSA ptrSSA;
-  Operand::SSA valueSSA;
+  Operand::SSA resultSSA;
   LoadInst(std::unique_ptr<TypeModule> &&type, const Operand::SSA &ptr,
-           const Operand::SSA &value)
-      : loadType(std::move(type)), ptrSSA(ptr), valueSSA(value) {}
+           const Operand::SSA &result)
+      : loadType(std::move(type)), ptrSSA(ptr), resultSSA(result) {}
   std::any accept(IRVisitor *visitor) override;
 };
 

@@ -14,21 +14,21 @@ public:
   std::any visitBinaryInst(BinaryInst *) override;
   std::any visitICmpInst(ICmpInst *) override;
   std::any visitCastInst(CastInst *) override;
-
+  std::any visitReturnInst(ReturnInst *) override;
 private:
-  std::unordered_map<std::string, Operand::Immediate> constantMap;
-  bool canBeFolded(Operand &operand) {
+  std::unordered_map<std::string, Operand> replaceMap;
+  bool canBeReplaced(Operand &operand) {
     return std::any_cast<bool>(visitOperand(&operand));
   }
-  void replaceWithConstant(Operand &operand) {
+  void replace(Operand &operand) {
     auto SSA = std::get<Operand::SSA>(operand.operand);
-    operand.operand = constantMap.at(SSA.SSAName);
+    operand.operand = replaceMap.at(SSA.SSAName).operand;
   }
   bool isConstant(Operand &operand) {
     return std::holds_alternative<Operand::Immediate>(operand.operand);
   }
-  void registerConstantMap(const std::string &ssaName,
-                           Operand::Immediate immediate) {
-    constantMap.emplace(ssaName, immediate);
+  void registerReplaceMap(const std::string &ssaName,
+                           Operand operand) {
+    replaceMap.emplace(ssaName, operand);
   }
 };

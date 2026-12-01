@@ -14,7 +14,7 @@ std::any ConstantOptimizer::visitFunctionModule(FunctionModule *module) {
   for (auto &[blockName, basicBlock] : module->basicBlocks) {
     basicBlock->accept(this);
   }
-  constantMap.clear();
+  replaceMap.clear();
   return {};
 }
 
@@ -22,24 +22,110 @@ std::any ConstantOptimizer::visitBasicBlock(BasicBlock *block) {
   for (auto &inst : block->insts) {
     inst->accept(this);
   }
+  block->terminator->accept(this);
   return {};
 }
 
 std::any ConstantOptimizer::visitOperand(Operand *operand) {
   if (std::holds_alternative<Operand::SSA>(operand->operand)) {
     const auto &SSAName = std::get<Operand::SSA>(operand->operand).SSAName;
-    if (constantMap.contains(SSAName)) {
+    if (replaceMap.contains(SSAName)) {
       return true;
     }
   }
   return false;
 }
 std::any ConstantOptimizer::visitBinaryInst(BinaryInst *inst) {
-  if (canBeFolded(inst->leftChild)) {
-    replaceWithConstant(inst->leftChild);
+  if (canBeReplaced(inst->leftChild)) {
+    replace(inst->leftChild);
   }
-  if (canBeFolded(inst->rightChild)) {
-    replaceWithConstant(inst->rightChild);
+  if (canBeReplaced(inst->rightChild)) {
+    replace(inst->rightChild);
+  }
+  auto algebraicSimplification = [&](auto expected,
+                                     const Operand &leftReplacement,
+                                     const Operand &rightReplacement) {
+    if (isConstant(inst->leftChild)) {
+      const auto &leftImmediate =
+          std::get<Operand::Immediate>(inst->leftChild.operand);
+      if (leftImmediate.getValue() == expected) {
+        registerReplaceMap(inst->resultPtr.SSAName, leftReplacement);
+      }
+    }
+    if (isConstant(inst->rightChild)) {
+      const auto &rightImmediate =
+          std::get<Operand::Immediate>(inst->rightChild.operand);
+      if (rightImmediate.getValue() == expected) {
+        registerReplaceMap(inst->resultPtr.SSAName, rightReplacement);
+      }
+    }
+  };
+
+  auto asymmetricalAlgebraicSimplification = [&](auto expected,
+                                                 const Operand &operand) {
+    if (isConstant(inst->rightChild)) {
+      const auto &rightImmediate =
+          std::get<Operand::Immediate>(inst->rightChild.operand);
+      if (rightImmediate.getValue() == expected) {
+        registerReplaceMap(inst->resultPtr.SSAName, operand);
+      }
+    }
+  };
+  switch (inst->opKind) {
+  case BinaryIntergerOperator::Add: {
+    algebraicSimplification(0, inst->rightChild, inst->leftChild);
+    break;
+  }
+  case BinaryIntergerOperator::Sub: {
+    asymmetricalAlgebraicSimplification(0, inst->leftChild);
+    break;
+  }
+  case BinaryIntergerOperator::Mul: {
+    algebraicSimplification(0, 0, 0);
+    algebraicSimplification(1, inst->rightChild, inst->leftChild);
+    break;
+  }
+  case BinaryIntergerOperator::UDiv: {
+    asymmetricalAlgebraicSimplification(1, inst->leftChild);
+    break;
+  }
+  case BinaryIntergerOperator::SDiv: {
+    asymmetricalAlgebraicSimplification(1, inst->leftChild);
+    break;
+  }
+  case BinaryIntergerOperator::URem: {
+    asymmetricalAlgebraicSimplification(1, 0);
+    break;
+  }
+  case BinaryIntergerOperator::SRem: {
+    asymmetricalAlgebraicSimplification(1, 0);
+    break;
+  }
+  case BinaryIntergerOperator::Shl: {
+    asymmetricalAlgebraicSimplification(0, inst->leftChild);
+    break;
+  }
+  case BinaryIntergerOperator::LShr: {
+    asymmetricalAlgebraicSimplification(0, inst->leftChild);
+    break;
+  }
+
+  case BinaryIntergerOperator::AShr: {
+    asymmetricalAlgebraicSimplification(0, inst->leftChild);
+    break;
+  }
+  case BinaryIntergerOperator::And: {
+    algebraicSimplification(0, 0, 0);
+    break;
+  }
+  case BinaryIntergerOperator::Or: {
+    algebraicSimplification(0, inst->rightChild, inst->leftChild);
+    break;
+  }
+  case BinaryIntergerOperator::Xor: {
+    algebraicSimplification(0, inst->rightChild, inst->leftChild);
+    break;
+  }
   }
   if (isConstant(inst->leftChild) && isConstant(inst->rightChild)) {
     const auto &leftImmediate =
@@ -48,79 +134,79 @@ std::any ConstantOptimizer::visitBinaryInst(BinaryInst *inst) {
         std::get<Operand::Immediate>(inst->rightChild.operand);
     switch (inst->opKind) {
     case BinaryIntergerOperator::Add: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<uint32_t>(leftImmediate.getValue()) +
-                              static_cast<uint32_t>(rightImmediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<uint32_t>(leftImmediate.getValue()) +
+                             static_cast<uint32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::Sub: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<uint32_t>(leftImmediate.getValue()) -
-                              static_cast<uint32_t>(rightImmediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<uint32_t>(leftImmediate.getValue()) -
+                             static_cast<uint32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::Mul: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<uint32_t>(leftImmediate.getValue()) *
-                              static_cast<uint32_t>(rightImmediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<uint32_t>(leftImmediate.getValue()) *
+                             static_cast<uint32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::UDiv: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<uint32_t>(leftImmediate.getValue()) /
-                              static_cast<uint32_t>(rightImmediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<uint32_t>(leftImmediate.getValue()) /
+                             static_cast<uint32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::SDiv: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<int32_t>(leftImmediate.getValue()) /
-                              static_cast<int32_t>(rightImmediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<int32_t>(leftImmediate.getValue()) /
+                             static_cast<int32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::URem: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<uint32_t>(leftImmediate.getValue()) %
-                              static_cast<uint32_t>(rightImmediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<uint32_t>(leftImmediate.getValue()) %
+                             static_cast<uint32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::SRem: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<int32_t>(leftImmediate.getValue()) %
-                              static_cast<int32_t>(rightImmediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<int32_t>(leftImmediate.getValue()) %
+                             static_cast<int32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::Shl: {
-      registerConstantMap(
+      registerReplaceMap(
           inst->resultPtr.SSAName,
           static_cast<uint32_t>(leftImmediate.getValue())
               << static_cast<uint32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::LShr: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<uint32_t>(leftImmediate.getValue()) >>
-                              static_cast<uint32_t>(rightImmediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<uint32_t>(leftImmediate.getValue()) >>
+                             static_cast<uint32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::AShr: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<int32_t>(leftImmediate.getValue()) >>
-                              static_cast<uint32_t>(rightImmediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<int32_t>(leftImmediate.getValue()) >>
+                             static_cast<uint32_t>(rightImmediate.getValue()));
       return {};
     }
     case BinaryIntergerOperator::And: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          leftImmediate.getValue() & rightImmediate.getValue());
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         leftImmediate.getValue() & rightImmediate.getValue());
       return {};
     }
     case BinaryIntergerOperator::Or: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          leftImmediate.getValue() | rightImmediate.getValue());
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         leftImmediate.getValue() | rightImmediate.getValue());
       return {};
     }
     case BinaryIntergerOperator::Xor: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          leftImmediate.getValue() ^ rightImmediate.getValue());
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         leftImmediate.getValue() ^ rightImmediate.getValue());
       return {};
     }
     }
@@ -128,11 +214,11 @@ std::any ConstantOptimizer::visitBinaryInst(BinaryInst *inst) {
   return {};
 }
 std::any ConstantOptimizer::visitICmpInst(ICmpInst *inst) {
-  if (canBeFolded(inst->leftChild)) {
-    replaceWithConstant(inst->leftChild);
+  if (canBeReplaced(inst->leftChild)) {
+    replace(inst->leftChild);
   }
-  if (canBeFolded(inst->rightChild)) {
-    replaceWithConstant(inst->rightChild);
+  if (canBeReplaced(inst->rightChild)) {
+    replace(inst->rightChild);
   }
   if (isConstant(inst->leftChild) && isConstant(inst->rightChild)) {
     const auto &leftImmediate =
@@ -182,32 +268,38 @@ std::any ConstantOptimizer::visitICmpInst(ICmpInst *inst) {
           static_cast<int32_t>(leftValue) <= static_cast<int32_t>(rightValue);
       break;
     }
-    registerConstantMap(inst->resultPtr.SSAName, comparisonResult);
+    registerReplaceMap(inst->resultPtr.SSAName, comparisonResult);
   }
   return {};
 }
 std::any ConstantOptimizer::visitCastInst(CastInst *inst) {
-  if (canBeFolded(inst->castObj)) {
-    replaceWithConstant(inst->castObj);
+  if (canBeReplaced(inst->castObj)) {
+    replace(inst->castObj);
   }
   if (isConstant(inst->castObj)) {
     const auto &immediate = std::get<Operand::Immediate>(inst->castObj.operand);
     switch (inst->opKind) {
     case CastOperator::Trunc: {
       if (inst->toType->kind == llvmTypeKind::I8) {
-        registerConstantMap(inst->resultPtr.SSAName,
-                            immediate.getValue() & 255);
+        registerReplaceMap(inst->resultPtr.SSAName, immediate.getValue() & 255);
       } else {
-        registerConstantMap(inst->resultPtr.SSAName, immediate.getValue() & 1);
+        registerReplaceMap(inst->resultPtr.SSAName, immediate.getValue() & 1);
       }
       break;
     }
     case CastOperator::ZExt: {
-      registerConstantMap(inst->resultPtr.SSAName,
-                          static_cast<uint32_t>(immediate.getValue()));
+      registerReplaceMap(inst->resultPtr.SSAName,
+                         static_cast<uint32_t>(immediate.getValue()));
       break;
     }
     }
+  }
+  return {};
+}
+
+std::any ConstantOptimizer::visitReturnInst(ReturnInst *inst){
+  if (inst->returnValue && canBeReplaced(inst->returnValue.value())){
+    replace(*inst->returnValue);
   }
   return {};
 }

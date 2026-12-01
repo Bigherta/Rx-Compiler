@@ -23,7 +23,7 @@ std::any FrameManager::visitAllocaInst(AllocaInst *inst) {
 std::any FrameManager::visitLoadInst(LoadInst *inst) {
   auto resultLayout = distributeLayout(*inst->loadType);
   alignUp(resultLayout.alignment);
-  stackOffsetMap.emplace(inst->valueSSA.SSAName,
+  stackOffsetMap.emplace(inst->resultSSA.SSAName,
                          std::make_pair(stackTag::Value, currentOffset));
   currentOffset += resultLayout.size;
   return {};

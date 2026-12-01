@@ -3,6 +3,7 @@
 #include "IR/IRGenerator.hpp"
 #include "IR/IRPrinter.hpp"
 #include "Optimization/ConstantOptimizer.hpp"
+#include "Optimization/DCEOptimizer.hpp"
 #include "RxLexer.h"
 #include "RxParser.h"
 #include "SemanticAnalyzer.hpp"
@@ -156,6 +157,9 @@ int main(int argc, char **argv) {
 
   ConstantOptimizer constantOptimizer;
   constantOptimizer.visitIRModules(&modules);
+
+  DCEOptimizer dceOptimizer;
+  dceOptimizer.visitIRModules(&modules);
 
   if (emitIR) {
     IRPrinter printer(outputFile);

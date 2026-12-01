@@ -172,7 +172,7 @@ public:
   }
 
   std::any visitLoadInst(LoadInst *inst) override {
-    out << "%" << inst->valueSSA.SSAName << " = load ";
+    out << "%" << inst->resultSSA.SSAName << " = load ";
     inst->loadType->accept(this);
     out << ", ptr %" << inst->ptrSSA.SSAName << '\n';
     return {};
