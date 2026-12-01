@@ -91,7 +91,9 @@ public:
     }
     out << ")";
     if (isDefined) {
-      out << " {\n";
+      // Keep a frame pointer to avoid an LLVM 22 RV32 register scavenging
+      // failure at -O0 when passing large aggregates by value.
+      out << " \"frame-pointer\"=\"all\" {\n";
       module->entry->accept(this);
       for (const auto &[name, block] : module->basicBlocks) {
         if (block.get() != module->entry) {
@@ -137,9 +139,9 @@ public:
       } else {
         out << (std::get<bool>(value) ? 1 : 0);
       }
-    } else if (std::holds_alternative<Operand::Unit>(operand->operand)){
+    } else if (std::holds_alternative<Operand::Unit>(operand->operand)) {
       out << "zeroinitializer";
-    } else{
+    } else {
       out << "null";
     }
     return {};

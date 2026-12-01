@@ -6,7 +6,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  semantic:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -27,7 +27,7 @@ jobs:
       - name: Run semantic regression tests with branch coverage
         env:
           PYTHON: target/coverage-venv/bin/python
-        run: bash scripts/coverage.sh
+        run: bash scripts/coverage.sh semantic
 
       - name: Upload coverage report
         if: always()
@@ -52,7 +52,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential gcc-14 g++-14 cmake python3 wget lsb-release software-properties-common gnupg
+          sudo apt-get install -y build-essential gcc-14 g++-14 cmake python3-venv wget lsb-release software-properties-common gnupg
           wget -q https://apt.llvm.org/llvm.sh -O "$RUNNER_TEMP/llvm.sh"
           sudo bash "$RUNNER_TEMP/llvm.sh" 22
 
@@ -71,26 +71,27 @@ jobs:
           xmake install -y -P vendor/REIMU -o "$PWD/target/reimu-install" reimu
           test -x ./target/reimu-install/bin/reimu
 
-      - name: Build Rx compiler
+      - name: Install coverage tools
         run: |
-          cmake -S . -B target/oj-build \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-14 \
-            -DRX_USE_SYSTEM_ANTLR=OFF -DRX_FAST_BUILD=ON
-          cmake --build target/oj-build --target rx_compiler -j2
+          python3 -m venv target/coverage-venv
+          target/coverage-venv/bin/python -m pip install -r scripts/requirements-coverage.txt
 
-      - name: Run official and custom IR regression tests
-        # Use the installed simulator and supply the runtime for the prebuilt compiler.
-        run: |
-          make test STAGE=ir CLANG=clang-22 \
-            'BUILD=clang-22 --target=riscv32-unknown-elf -march=rv32im -mabi=ilp32 -O2 -fno-builtin -S vendor/runtime/runtime.c -o {runtime}' \
-            'RUN=./target/reimu-install/bin/reimu --memory=256M --stack=1M -f {output},{runtime} -o {stdout} -p {profile} 1>&2'
+      - name: Run official and custom IR regression tests with branch coverage
+        env:
+          PYTHON: target/coverage-venv/bin/python
+          CLANG: clang-22
+          BUILD: clang-22 --target=riscv32-unknown-elf -march=rv32im -mabi=ilp32 -O2 -fno-builtin -S vendor/runtime/runtime.c -o {runtime}
+          RUN: ./target/reimu-install/bin/reimu --memory=256M --stack=1M -f {output},{runtime} -o {stdout} -p {profile} 1>&2
+        run: bash scripts/coverage.sh ir
 
-      - name: Upload IR test logs
+      - name: Upload IR coverage and test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ir-test-logs
-          path: target/tests/
+          path: |
+            target/coverage-ir/
+            target/tests/
           if-no-files-found: warn
           retention-days: 14
 
@@ -106,7 +107,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential gcc-14 g++-14 cmake python3
+          sudo apt-get install -y build-essential gcc-14 g++-14 cmake python3-venv
 
       - name: Set up xmake
         uses: xmake-io/github-action-setup-xmake@v1
@@ -123,25 +124,24 @@ jobs:
           xmake install -y -P vendor/REIMU -o "$PWD/target/reimu-install" reimu
           test -x ./target/reimu-install/bin/reimu
 
-      - name: Build Rx compiler
+      - name: Install coverage tools
         run: |
-          cmake -S . -B target/oj-build \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-14 \
-            -DRX_USE_SYSTEM_ANTLR=OFF -DRX_FAST_BUILD=ON
-          cmake --build target/oj-build --target rx_compiler -j2
+          python3 -m venv target/coverage-venv
+          target/coverage-venv/bin/python -m pip install -r scripts/requirements-coverage.txt
 
-      - name: Run official and custom codegen regression tests
-        # Use the installed simulator and supply the runtime for the prebuilt compiler.
-        run: |
-          make test STAGE=codegen FILTER=official:codegen,custom:codegen \
-            'BUILD=cp vendor/runtime/runtime.s {runtime}' \
-            'RUN=./target/reimu-install/bin/reimu --memory=256M --stack=1M -f {output},{runtime} -o {stdout} -p {profile} 1>&2'
+      - name: Run official and custom codegen regression tests with branch coverage
+        env:
+          PYTHON: target/coverage-venv/bin/python
+          RUN: ./target/reimu-install/bin/reimu --memory=256M --stack=1M -f {output},{runtime} -o {stdout} -p {profile} 1>&2
+        run: bash scripts/coverage.sh codegen
 
-      - name: Upload codegen test logs
+      - name: Upload codegen coverage and test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: codegen-test-logs
-          path: target/tests/
+          path: |
+            target/coverage-codegen/
+            target/tests/
           if-no-files-found: warn
           retention-days: 14
