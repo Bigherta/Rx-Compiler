@@ -71,7 +71,9 @@ add_executable(rx_compiler main.cpp
   backend/AssembleBaseVisitor.hpp
   backend/CodeGenerator.hpp
   backend/CodeGenerator.cpp
-  backend/AssemblePrinter.hpp)
+  backend/AssemblePrinter.hpp
+  Optimization/ConstantOptimizer.hpp
+  Optimization/ConstantOptimizer.cpp)
 target_include_directories(rx_compiler PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/IR")
 target_link_libraries(rx_compiler PRIVATE rx_parser)
 
