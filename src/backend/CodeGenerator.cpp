@@ -1,6 +1,7 @@
 #include "CodeGenerator.hpp"
 #include "Assemble.hpp"
 #include "IRGenerator.hpp"
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -362,9 +363,29 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
   }
   case BinaryIntergerOperator::SDiv: {
     loadOperand(Register::t0, inst->leftChild);
-    loadOperand(Register::t1, inst->rightChild);
-    currentBlock->insts.emplace_back(std::make_unique<RV32IM_DivInst>(
-        Register::t0, Register::t1, Register::t0));
+    const auto *immediate =
+        std::get_if<Operand::Immediate>(&inst->rightChild.operand);
+    const auto divisor = immediate ? immediate->getValue() : 0;
+    if (divisor == 1) {
+      break;
+    }
+    if (divisor > 0 &&
+        std::has_single_bit(static_cast<std::uint32_t>(divisor))) {
+      const auto shift = std::countr_zero(static_cast<std::uint32_t>(divisor));
+      // Bias negative dividends by divisor - 1 to round toward zero.
+      currentBlock->insts.emplace_back(
+          std::make_unique<RV32IM_SraiInst>(Register::t0, 31, Register::t1));
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_SrliInst>(
+          Register::t1, 32 - shift, Register::t1));
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
+          Register::t0, Register::t1, Register::t0));
+      currentBlock->insts.emplace_back(
+          std::make_unique<RV32IM_SraiInst>(Register::t0, shift, Register::t0));
+    } else {
+      loadOperand(Register::t1, inst->rightChild);
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_DivInst>(
+          Register::t0, Register::t1, Register::t0));
+    }
     break;
   }
   case BinaryIntergerOperator::URem: {
@@ -375,10 +396,43 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     break;
   }
   case BinaryIntergerOperator::SRem: {
+    const auto *immediate =
+        std::get_if<Operand::Immediate>(&inst->rightChild.operand);
+    const auto divisor = immediate ? immediate->getValue() : 0;
+    if (divisor == 1) {
+      loadOperand(Register::t0, 0);
+      break;
+    }
     loadOperand(Register::t0, inst->leftChild);
-    loadOperand(Register::t1, inst->rightChild);
-    currentBlock->insts.emplace_back(std::make_unique<RV32IM_RemInst>(
-        Register::t0, Register::t1, Register::t0));
+    if (divisor > 1 &&
+        std::has_single_bit(static_cast<std::uint32_t>(divisor))) {
+      const auto shift = std::countr_zero(static_cast<std::uint32_t>(divisor));
+      const auto highBits = 32 - shift;
+      const auto mask = divisor - 1;
+      // Bias negative dividends by divisor - 1 to round toward zero.
+      currentBlock->insts.emplace_back(
+          std::make_unique<RV32IM_SraiInst>(Register::t0, 31, Register::t1));
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_SrliInst>(
+          Register::t1, highBits, Register::t1));
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
+          Register::t0, Register::t1, Register::t0));
+      if (mask <= 2047) {
+        currentBlock->insts.emplace_back(
+            std::make_unique<RV32IM_AndiInst>(Register::t0, mask, Register::t0));
+      } else {
+        // Clear the high bits when the mask cannot be encoded by andi.
+        currentBlock->insts.emplace_back(std::make_unique<RV32IM_SlliInst>(
+            Register::t0, highBits, Register::t0));
+        currentBlock->insts.emplace_back(std::make_unique<RV32IM_SrliInst>(
+            Register::t0, highBits, Register::t0));
+      }
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_SubInst>(
+          Register::t0, Register::t1, Register::t0));
+    } else {
+      loadOperand(Register::t1, inst->rightChild);
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_RemInst>(
+          Register::t0, Register::t1, Register::t0));
+    }
     break;
   }
   case BinaryIntergerOperator::Shl: {

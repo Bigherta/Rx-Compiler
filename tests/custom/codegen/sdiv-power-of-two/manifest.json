@@ -1,0 +1,16 @@
+[
+  {
+    "source": "division.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": "division.in", "output": "division.out"}],
+    "description": "Signed division by positive powers of two and fallback divisors, including negative dividends and i32 boundaries."
+  },
+  {
+    "source": "remainder.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": "division.in", "output": "remainder.out"}],
+    "description": "Signed remainder with variable divisors and power-of-two masks around the andi immediate boundary."
+  }
+]

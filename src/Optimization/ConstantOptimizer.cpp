@@ -87,6 +87,16 @@ std::any ConstantOptimizer::visitBinaryInst(BinaryInst *inst) {
   }
   case BinaryIntergerOperator::UDiv: {
     asymmetricalAlgebraicSimplification(1, inst->leftChild);
+    if (isConstant(inst->rightChild)) {
+      const auto &rightImmediate =
+          std::get<Operand::Immediate>(inst->rightChild.operand);
+      std::uint32_t divisor = rightImmediate.getValue();
+      if (std::has_single_bit(divisor)) {
+        auto shift = std::countr_zero(divisor);
+        inst->opKind = BinaryIntergerOperator::LShr;
+        inst->rightChild = shift;
+      }
+    }
     break;
   }
   case BinaryIntergerOperator::SDiv: {
@@ -95,6 +105,16 @@ std::any ConstantOptimizer::visitBinaryInst(BinaryInst *inst) {
   }
   case BinaryIntergerOperator::URem: {
     asymmetricalAlgebraicSimplification(1, 0);
+    if (isConstant(inst->rightChild)) {
+      const auto &rightImmediate =
+          std::get<Operand::Immediate>(inst->rightChild.operand);
+      std::uint32_t divisor = rightImmediate.getValue();
+      if (std::has_single_bit(divisor)) {
+        auto mask = divisor - 1u;
+        inst->opKind = BinaryIntergerOperator::And;
+        inst->rightChild = mask;
+      }
+    }
     break;
   }
   case BinaryIntergerOperator::SRem: {
@@ -297,8 +317,8 @@ std::any ConstantOptimizer::visitCastInst(CastInst *inst) {
   return {};
 }
 
-std::any ConstantOptimizer::visitReturnInst(ReturnInst *inst){
-  if (inst->returnValue && canBeReplaced(inst->returnValue.value())){
+std::any ConstantOptimizer::visitReturnInst(ReturnInst *inst) {
+  if (inst->returnValue && canBeReplaced(inst->returnValue.value())) {
     replace(*inst->returnValue);
   }
   return {};

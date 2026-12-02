@@ -1,0 +1,23 @@
+fn print_divisions(value: i32, divisor: i32) {
+    println_i32(value / 1);
+    println_i32(value / 2);
+    println_i32(value / 4);
+    println_i32(value / 1024);
+    println_i32(value / 2048);
+    println_i32(value / 4096);
+    println_i32(value / 1073741824);
+    println_i32(value / 3);
+    println_i32(value / -2);
+    println_i32(value / (-2147483647 - 1));
+    println_i32(value / divisor);
+}
+
+fn main() {
+    let mut remaining = get_i32();
+    while remaining > 0 {
+        let value = get_i32();
+        let divisor = get_i32();
+        print_divisions(value, divisor);
+        remaining -= 1;
+    }
+}

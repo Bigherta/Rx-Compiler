@@ -1,0 +1,15 @@
+fn main() {
+    let mut remaining = get_i32();
+    while remaining > 0 {
+        let value = get_i32();
+        let divisor = get_i32();
+        println_i32(value % divisor);
+        println_i32(value % 8);
+        println_i32(value % 2048);
+        let mut remainder = value;
+        remainder %= 4096;
+        println_i32(remainder);
+        println_i32(value % 1073741824);
+        remaining -= 1;
+    }
+}
