@@ -192,6 +192,25 @@ struct Operand {
   Operand(const Immediate &immediate) : operand(immediate) {};
   Operand(Unit unit) : operand(unit) {};
   Operand(Null null) : operand(null) {};
+  friend bool operator==(const Operand &a, const Operand &b) {
+    if (a.operand.index() == b.operand.index()) {
+      if (a.operand.index() == 0) {
+        return std::get<SSA>(a.operand).SSAName ==
+               std::get<SSA>(b.operand).SSAName;
+      } else if (a.operand.index() == 1) {
+        const auto &leftValue = std::get<Immediate>(a.operand);
+        const auto &rightValue = std::get<Immediate>(b.operand);
+        return leftValue.constValue.index() == rightValue.constValue.index() &&
+               leftValue.getValue() == rightValue.getValue();
+      } else {
+        return true;
+      }
+    }
+    return false;
+  }
+  friend bool operator!=(const Operand &a, const Operand &b) {
+    return !(a == b);
+  }
   std::any accept(IRVisitor *visitor);
 };
 

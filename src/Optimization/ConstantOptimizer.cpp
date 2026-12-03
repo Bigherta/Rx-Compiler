@@ -1,5 +1,7 @@
 #include "ConstantOptimizer.hpp"
 #include "IRGenerator.hpp"
+#include <any>
+#include <bit>
 #include <cstdint>
 #include <variant>
 
@@ -11,9 +13,19 @@ std::any ConstantOptimizer::visitIRModules(IRModules *modules) {
 }
 
 std::any ConstantOptimizer::visitFunctionModule(FunctionModule *module) {
-  for (auto &[blockName, basicBlock] : module->basicBlocks) {
-    basicBlock->accept(this);
-  }
+  auto originSize = replaceMap.size();
+  do {
+    originSize = replaceMap.size();
+    stateChanged.reset();
+    for (auto &[blockName, basicBlock] : module->basicBlocks) {
+      basicBlock->accept(this);
+    }
+    for (auto &[blockName, basicBlock] : module->basicBlocks) {
+      for (auto &phi : basicBlock->phis) {
+        phi->accept(this);
+      }
+    }
+  } while (stateChanged.test(0) || originSize != replaceMap.size());
   replaceMap.clear();
   return {};
 }
@@ -35,6 +47,25 @@ std::any ConstantOptimizer::visitOperand(Operand *operand) {
   }
   return false;
 }
+
+void ConstantOptimizer::resolveReplacement(Operand &operand) {
+  const auto *root = &operand;
+  while (const auto *ssa = std::get_if<Operand::SSA>(&root->operand)) {
+    const auto next = replaceMap.find(ssa->SSAName);
+    if (next == replaceMap.end()) {
+      break;
+    }
+    root = &next->second;
+  }
+  auto *current = &operand;
+  while (current != root) {
+    const auto &name = std::get<Operand::SSA>(current->operand).SSAName;
+    auto *next = &replaceMap.at(name);
+    *current = *root;
+    current = next;
+  }
+}
+
 std::any ConstantOptimizer::visitBinaryInst(BinaryInst *inst) {
   if (canBeReplaced(inst->leftChild)) {
     replace(inst->leftChild);
@@ -83,6 +114,29 @@ std::any ConstantOptimizer::visitBinaryInst(BinaryInst *inst) {
   case BinaryIntergerOperator::Mul: {
     algebraicSimplification(0, 0, 0);
     algebraicSimplification(1, inst->rightChild, inst->leftChild);
+    algebraicSimplification(1, inst->leftChild, inst->rightChild);
+    if (isConstant(inst->rightChild)) {
+      const auto &rightImmediate =
+          std::get<Operand::Immediate>(inst->rightChild.operand);
+      std::uint32_t multiplier = rightImmediate.getValue();
+      if (std::has_single_bit(multiplier)) {
+        auto shift = std::countr_zero(multiplier);
+        inst->opKind = BinaryIntergerOperator::Shl;
+        inst->rightChild = shift;
+        break;
+      }
+    }
+    if (isConstant(inst->leftChild)) {
+      const auto &leftImmediate =
+          std::get<Operand::Immediate>(inst->leftChild.operand);
+      std::uint32_t multiplier = leftImmediate.getValue();
+      if (std::has_single_bit(multiplier)) {
+        auto shift = std::countr_zero(multiplier);
+        inst->opKind = BinaryIntergerOperator::Shl;
+        inst->leftChild = inst->rightChild;
+        inst->rightChild = shift;
+      }
+    }
     break;
   }
   case BinaryIntergerOperator::UDiv: {
@@ -320,6 +374,67 @@ std::any ConstantOptimizer::visitCastInst(CastInst *inst) {
 std::any ConstantOptimizer::visitReturnInst(ReturnInst *inst) {
   if (inst->returnValue && canBeReplaced(inst->returnValue.value())) {
     replace(*inst->returnValue);
+  }
+  return {};
+}
+
+std::any ConstantOptimizer::visitCallInst(CallInst *inst) {
+  for (auto &[type, param] : inst->params) {
+    if (canBeReplaced(param)) {
+      replace(param);
+    }
+  }
+  return {};
+}
+
+std::any ConstantOptimizer::visitStoreInst(StoreInst *inst) {
+  if (canBeReplaced(inst->storeValue)) {
+    replace(inst->storeValue);
+  }
+  return {};
+}
+
+std::any ConstantOptimizer::visitCondInst(CondInst *inst) {
+  if (canBeReplaced(inst->cond)) {
+    replace(inst->cond);
+  }
+  return {};
+}
+
+std::any ConstantOptimizer::visitGEPInst(GEPInst *inst) {
+  for (auto &index : inst->indexOfElements) {
+    if (canBeReplaced(index)) {
+      replace(index);
+    }
+  }
+  return {};
+}
+
+std::any ConstantOptimizer::visitInsertvalueInst(InsertvalueInst *inst) {
+  if (canBeReplaced(inst->newElementValue)) {
+    replace(inst->newElementValue);
+  }
+  return {};
+}
+
+std::any ConstantOptimizer::visitPhiInst(PhiInst *inst) {
+  for (auto &[value, block] : inst->incoming) {
+    if (canBeReplaced(value)) {
+      replace(value);
+    }
+  }
+  if (!inst->incoming.empty()) {
+    const auto &firstElement = inst->incoming.front().first;
+    bool isEqual = true;
+    for (auto &[value, block] : inst->incoming) {
+      if (value != firstElement) {
+        isEqual = false;
+        break;
+      }
+    }
+    if (isEqual) {
+      registerReplaceMap(inst->resultSSA.SSAName, firstElement);
+    }
   }
   return {};
 }

@@ -13,5 +13,9 @@ fn main() {
     println_i32(7 * a);
     println_i32(a * 7);
     println_i32(a * b);
+    println_i32(8 * 16);
+    println_i32((2 + 2) * (8 + 8));
+    println_i32(16 * a);
+    println_i32(a * 8);
     println_i32(-a);
 }
