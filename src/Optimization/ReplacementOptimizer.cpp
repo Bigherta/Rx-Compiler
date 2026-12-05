@@ -1,19 +1,30 @@
-#include "ConstantOptimizer.hpp"
+#include "ReplacementOptimizer.hpp"
 #include "IRGenerator.hpp"
 #include <any>
 #include <bit>
 #include <cstdint>
 #include <variant>
 
-std::any ConstantOptimizer::visitIRModules(IRModules *modules) {
+std::any ReplacementOptimizer::visitIRModules(IRModules *modules) {
   for (auto &function : modules->functions) {
     function->accept(this);
   }
   return {};
 }
 
-std::any ConstantOptimizer::visitFunctionModule(FunctionModule *module) {
+std::any ReplacementOptimizer::visitFunctionModule(FunctionModule *module) {
   auto originSize = replaceMap.size();
+  for (auto &[blockName, basicBlock] : module->basicBlocks) {
+    for (auto &inst : basicBlock->insts) {
+      if (auto *castInst = dynamic_cast<CastInst *>(inst.get())) {
+        if (castInst->opKind == CastOperator::ZExt &&
+            castInst->fromType->kind == llvmTypeKind::I1 &&
+            castInst->toType->kind == llvmTypeKind::I8) {
+          zextDefs.emplace(castInst->resultPtr.SSAName, castInst);
+        }
+      }
+    }
+  }
   do {
     originSize = replaceMap.size();
     stateChanged.reset();
@@ -27,10 +38,11 @@ std::any ConstantOptimizer::visitFunctionModule(FunctionModule *module) {
     }
   } while (stateChanged.test(0) || originSize != replaceMap.size());
   replaceMap.clear();
+  zextDefs.clear();
   return {};
 }
 
-std::any ConstantOptimizer::visitBasicBlock(BasicBlock *block) {
+std::any ReplacementOptimizer::visitBasicBlock(BasicBlock *block) {
   for (auto &inst : block->insts) {
     inst->accept(this);
   }
@@ -38,7 +50,7 @@ std::any ConstantOptimizer::visitBasicBlock(BasicBlock *block) {
   return {};
 }
 
-std::any ConstantOptimizer::visitOperand(Operand *operand) {
+std::any ReplacementOptimizer::visitOperand(Operand *operand) {
   if (std::holds_alternative<Operand::SSA>(operand->operand)) {
     const auto &SSAName = std::get<Operand::SSA>(operand->operand).SSAName;
     if (replaceMap.contains(SSAName)) {
@@ -48,7 +60,7 @@ std::any ConstantOptimizer::visitOperand(Operand *operand) {
   return false;
 }
 
-void ConstantOptimizer::resolveReplacement(Operand &operand) {
+void ReplacementOptimizer::resolveReplacement(Operand &operand) {
   const auto *root = &operand;
   while (const auto *ssa = std::get_if<Operand::SSA>(&root->operand)) {
     const auto next = replaceMap.find(ssa->SSAName);
@@ -66,7 +78,7 @@ void ConstantOptimizer::resolveReplacement(Operand &operand) {
   }
 }
 
-std::any ConstantOptimizer::visitBinaryInst(BinaryInst *inst) {
+std::any ReplacementOptimizer::visitBinaryInst(BinaryInst *inst) {
   if (canBeReplaced(inst->leftChild)) {
     replace(inst->leftChild);
   }
@@ -287,7 +299,7 @@ std::any ConstantOptimizer::visitBinaryInst(BinaryInst *inst) {
   }
   return {};
 }
-std::any ConstantOptimizer::visitICmpInst(ICmpInst *inst) {
+std::any ReplacementOptimizer::visitICmpInst(ICmpInst *inst) {
   if (canBeReplaced(inst->leftChild)) {
     replace(inst->leftChild);
   }
@@ -344,9 +356,30 @@ std::any ConstantOptimizer::visitICmpInst(ICmpInst *inst) {
     }
     registerReplaceMap(inst->resultPtr.SSAName, comparisonResult);
   }
+  if (inst->opKind != ICmpOperator::Ne) {
+    return {};
+  }
+  if (auto *ssa = std::get_if<Operand::SSA>(&inst->leftChild.operand)) {
+    if (auto *immediate =
+            std::get_if<Operand::Immediate>(&inst->rightChild.operand);
+        immediate && immediate->getValue() == 0) {
+      if (auto def = zextDefs.find(ssa->SSAName); def != zextDefs.end()) {
+        registerReplaceMap(inst->resultPtr.SSAName, def->second->castObj);
+      }
+    }
+  }
+  if (auto *ssa = std::get_if<Operand::SSA>(&inst->rightChild.operand)) {
+    if (auto *immediate =
+            std::get_if<Operand::Immediate>(&inst->leftChild.operand);
+        immediate && immediate->getValue() == 0) {
+      if (auto def = zextDefs.find(ssa->SSAName); def != zextDefs.end()) {
+        registerReplaceMap(inst->resultPtr.SSAName, def->second->castObj);
+      }
+    }
+  }
   return {};
 }
-std::any ConstantOptimizer::visitCastInst(CastInst *inst) {
+std::any ReplacementOptimizer::visitCastInst(CastInst *inst) {
   if (canBeReplaced(inst->castObj)) {
     replace(inst->castObj);
   }
@@ -368,17 +401,23 @@ std::any ConstantOptimizer::visitCastInst(CastInst *inst) {
     }
     }
   }
+  if (auto *ssa = std::get_if<Operand::SSA>(&inst->castObj.operand);
+      ssa && inst->opKind == CastOperator::Trunc) {
+    if (auto def = zextDefs.find(ssa->SSAName); def != zextDefs.end()) {
+      registerReplaceMap(inst->resultPtr.SSAName, def->second->castObj);
+    }
+  }
   return {};
 }
 
-std::any ConstantOptimizer::visitReturnInst(ReturnInst *inst) {
+std::any ReplacementOptimizer::visitReturnInst(ReturnInst *inst) {
   if (inst->returnValue && canBeReplaced(inst->returnValue.value())) {
     replace(*inst->returnValue);
   }
   return {};
 }
 
-std::any ConstantOptimizer::visitCallInst(CallInst *inst) {
+std::any ReplacementOptimizer::visitCallInst(CallInst *inst) {
   for (auto &[type, param] : inst->params) {
     if (canBeReplaced(param)) {
       replace(param);
@@ -387,21 +426,21 @@ std::any ConstantOptimizer::visitCallInst(CallInst *inst) {
   return {};
 }
 
-std::any ConstantOptimizer::visitStoreInst(StoreInst *inst) {
+std::any ReplacementOptimizer::visitStoreInst(StoreInst *inst) {
   if (canBeReplaced(inst->storeValue)) {
     replace(inst->storeValue);
   }
   return {};
 }
 
-std::any ConstantOptimizer::visitCondInst(CondInst *inst) {
+std::any ReplacementOptimizer::visitCondInst(CondInst *inst) {
   if (canBeReplaced(inst->cond)) {
     replace(inst->cond);
   }
   return {};
 }
 
-std::any ConstantOptimizer::visitGEPInst(GEPInst *inst) {
+std::any ReplacementOptimizer::visitGEPInst(GEPInst *inst) {
   for (auto &index : inst->indexOfElements) {
     if (canBeReplaced(index)) {
       replace(index);
@@ -410,14 +449,14 @@ std::any ConstantOptimizer::visitGEPInst(GEPInst *inst) {
   return {};
 }
 
-std::any ConstantOptimizer::visitInsertvalueInst(InsertvalueInst *inst) {
+std::any ReplacementOptimizer::visitInsertvalueInst(InsertvalueInst *inst) {
   if (canBeReplaced(inst->newElementValue)) {
     replace(inst->newElementValue);
   }
   return {};
 }
 
-std::any ConstantOptimizer::visitPhiInst(PhiInst *inst) {
+std::any ReplacementOptimizer::visitPhiInst(PhiInst *inst) {
   for (auto &[value, block] : inst->incoming) {
     if (canBeReplaced(value)) {
       replace(value);

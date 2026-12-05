@@ -1,0 +1,17 @@
+fn print_ordering(a: u32, b: u32) {
+    println_i32(if a < b { 1 } else { 0 });
+    println_i32(if a <= b { 1 } else { 0 });
+    println_i32(if a > b { 1 } else { 0 });
+    println_i32(if a >= b { 1 } else { 0 });
+}
+
+fn main() {
+    let count = get_i32();
+    let mut i = 0;
+    while i < count {
+        let a = get_i32() as u32;
+        let b = get_i32() as u32;
+        print_ordering(a, b);
+        i += 1;
+    }
+}

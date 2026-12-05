@@ -71,6 +71,14 @@ std::any RV32IM_LiInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMLiInst(this);
 }
 
+std::any RV32IM_BltInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMBltInst(this);
+}
+
+std::any RV32IM_BgeInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMBgeInst(this);
+}
+
 std::any RV32IM_BeqzInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMBeqzInst(this);
 }

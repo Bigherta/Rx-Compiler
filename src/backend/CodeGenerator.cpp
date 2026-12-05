@@ -106,7 +106,12 @@ std::any CodeGenerator::visitBasicBlock(BasicBlock *block) {
   for (const auto &phi : block->phis) {
     phi->accept(this);
   }
+  auto icmpIterator = manager.branchComparisonTable.find(block);
   for (const auto &inst : block->insts) {
+    if (icmpIterator != manager.branchComparisonTable.end() &&
+        icmpIterator->second == inst.get()) {
+      continue;
+    }
     inst->accept(this);
   }
   block->terminator->accept(this);
@@ -1097,17 +1102,50 @@ std::any CodeGenerator::visitBrInst(BrInst *inst) {
 }
 
 std::any CodeGenerator::visitCondInst(CondInst *inst) {
-  loadOperand(Register::t0, inst->cond);
   phiTransferStation.emplace(std::pair{phiSourceBlock, inst->trueTarget}, 0);
   phiTransferStation.emplace(std::pair{phiSourceBlock, inst->falseTarget}, 0);
   std::string truePhiTransferName = generatePhiTransferStation(
       manager.currentFunction, phiSourceBlock, inst->trueTarget);
   std::string falsePhiTransferName = generatePhiTransferStation(
       manager.currentFunction, phiSourceBlock, inst->falseTarget);
-  currentBlock->insts.emplace_back(
-      std::make_unique<RV32IM_BnezInst>(Register::t0, truePhiTransferName));
-  currentBlock->insts.emplace_back(
-      std::make_unique<RV32IM_BeqzInst>(Register::t0, falsePhiTransferName));
+  if (auto icmpIterator = manager.branchComparisonTable.find(phiSourceBlock);
+      icmpIterator != manager.branchComparisonTable.end()) {
+    auto *cmp = icmpIterator->second;
+    loadOperand(Register::t0, cmp->leftChild);
+    loadOperand(Register::t1, cmp->rightChild);
+    switch (cmp->opKind) {
+    case ICmpOperator::Sgt: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BltInst>(
+          Register::t1, Register::t0, truePhiTransferName));
+      break;
+    }
+    case ICmpOperator::Sge: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BgeInst>(
+          Register::t0, Register::t1, truePhiTransferName));
+      break;
+    }
+    case ICmpOperator::Slt: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BltInst>(
+          Register::t0, Register::t1, truePhiTransferName));
+      break;
+    }
+    case ICmpOperator::Sle: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BgeInst>(
+          Register::t1, Register::t0, truePhiTransferName));
+      break;
+    }
+    default:
+      break;
+    }
+    currentBlock->insts.emplace_back(
+        std::make_unique<RV32IM_JInst>(falsePhiTransferName));
+  } else {
+    loadOperand(Register::t0, inst->cond);
+    currentBlock->insts.emplace_back(
+        std::make_unique<RV32IM_BnezInst>(Register::t0, truePhiTransferName));
+    currentBlock->insts.emplace_back(
+        std::make_unique<RV32IM_BeqzInst>(Register::t0, falsePhiTransferName));
+  }
   auto *currentBlockCopy = currentBlock;
   auto &currentFunction = assemble->functions.back();
   currentFunction->blocks.emplace_back(

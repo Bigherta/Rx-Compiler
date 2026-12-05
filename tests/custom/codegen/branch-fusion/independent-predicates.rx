@@ -1,0 +1,17 @@
+fn classify(a: i32, b: i32) -> i32 {
+    let first = a < b;
+    let other = a >= b;
+    let base = if first { 10 } else { 20 };
+    if other { base + 1 } else { base + 2 }
+}
+
+fn main() {
+    let count = get_i32();
+    let mut i = 0;
+    while i < count {
+        let a = get_i32();
+        let b = get_i32();
+        println_i32(classify(a, b));
+        i += 1;
+    }
+}

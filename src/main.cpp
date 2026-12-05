@@ -2,8 +2,8 @@
 #include "ASTPrinter.hpp"
 #include "IR/IRGenerator.hpp"
 #include "IR/IRPrinter.hpp"
-#include "Optimization/ConstantOptimizer.hpp"
 #include "Optimization/DCEOptimizer.hpp"
+#include "Optimization/ReplacementOptimizer.hpp"
 #include "RxLexer.h"
 #include "RxParser.h"
 #include "SemanticAnalyzer.hpp"
@@ -155,8 +155,8 @@ int main(int argc, char **argv) {
   generator.generateBuiltinFunctions();
   generator.generateEqualFunctions();
 
-  ConstantOptimizer constantOptimizer;
-  constantOptimizer.visitIRModules(&modules);
+  ReplacementOptimizer replacementOptimizer;
+  replacementOptimizer.visitIRModules(&modules);
 
   DCEOptimizer dceOptimizer;
   dceOptimizer.visitIRModules(&modules);

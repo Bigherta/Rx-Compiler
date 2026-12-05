@@ -307,11 +307,12 @@ struct ICmpInst : public Instruction {
   Operand leftChild;
   Operand rightChild;
   Operand::SSA resultPtr;
+  bool hasSingleUse;
   explicit ICmpInst(ICmpOperator kind, std::unique_ptr<TypeModule> &&type,
                     const Operand &left, const Operand &right,
                     const Operand::SSA &storePtr)
       : opKind(kind), cmpType(std::move(type)), leftChild(left),
-        rightChild(right), resultPtr(storePtr) {}
+        rightChild(right), resultPtr(storePtr), hasSingleUse(false) {}
   std::any accept(IRVisitor *visitor) override;
 };
 enum class CastOperator {

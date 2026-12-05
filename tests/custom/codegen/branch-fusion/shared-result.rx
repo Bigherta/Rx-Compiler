@@ -1,0 +1,17 @@
+fn rhs(marker: i32, value: bool) -> bool {
+    println_i32(marker);
+    value
+}
+
+fn main() {
+    let count = get_i32();
+    let mut i = 0;
+    while i < count {
+        let a = get_i32();
+        let b = get_i32();
+        let flag = get_i32() != 0;
+        println_i32(((a < b) && rhs(71, flag)) as i32);
+        println_i32(((a < b) || rhs(72, flag)) as i32);
+        i += 1;
+    }
+}

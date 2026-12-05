@@ -1,0 +1,56 @@
+[
+  {
+    "source": "signed-ordering.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "ordering.in", "output": "signed-ordering.out"}
+    ],
+    "description": "Branch on all four signed ordering predicates with minimum, maximum, and equal i32 operands."
+  },
+  {
+    "source": "phi-loop.rx",
+    "stage": "optimization",
+    "compilation_success": true,
+    "io": [
+      {"input": "phi-loop.in", "output": "phi-loop.out"}
+    ],
+    "description": "Exercise fused loop and if conditions, merging both if values and recording REIMU cycles."
+  },
+  {
+    "source": "shared-result.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "shared-result.in", "output": "shared-result.out"}
+    ],
+    "description": "Use a comparison for both the short-circuit branch and the merged bool value; count RHS calls through their output."
+  },
+  {
+    "source": "cross-block.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "ordering.in", "output": "cross-block.out"}
+    ],
+    "description": "Branch on a comparison from an earlier block after the inner if's other arm returns."
+  },
+  {
+    "source": "independent-predicates.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "ordering.in", "output": "independent-predicates.out"}
+    ],
+    "description": "Compute two comparisons with opposite truth values before branching on each in turn."
+  },
+  {
+    "source": "unsigned-ordering.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [
+      {"input": "ordering.in", "output": "unsigned-ordering.out"}
+    ],
+    "description": "Branch on u32 ordering with high-bit operands whose signed order is reversed."
+  }
+]

@@ -142,6 +142,10 @@ std::any DCEOptimizer::visitFunctionModule(FunctionModule *module) {
     }
     for (auto &&inst : basicBlock->insts) {
       if (!inst->isDead) {
+        if (auto *icmpInst = dynamic_cast<ICmpInst *>(inst.get())) {
+          icmpInst->hasSingleUse =
+              useCount.at(icmpInst->resultPtr.SSAName) == 1;
+        }
         optimizedInsts.emplace_back(std::move(inst));
       }
     }

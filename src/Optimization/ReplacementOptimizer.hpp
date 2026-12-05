@@ -7,7 +7,7 @@
 #include <utility>
 #include <variant>
 
-class ConstantOptimizer : public IRBaseVisitor {
+class ReplacementOptimizer : public IRBaseVisitor {
 public:
   std::any visitIRModules(IRModules *) override;
   std::any visitFunctionModule(FunctionModule *) override;
@@ -27,6 +27,7 @@ public:
 private:
   std::bitset<1> stateChanged;
   std::unordered_map<std::string, Operand> replaceMap;
+  std::unordered_map<std::string, CastInst *> zextDefs;
   bool canBeReplaced(Operand &operand) {
     return std::any_cast<bool>(visitOperand(&operand));
   }

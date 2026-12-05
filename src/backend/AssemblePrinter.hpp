@@ -83,6 +83,15 @@ private:
     return {};
   }
 
+  std::any printBranch(const char *opcode, const RV32IM_B_Inst *inst) {
+    out << "  " << opcode << ' ';
+    print(inst->rs1);
+    out << ", ";
+    print(inst->rs2);
+    out << ", " << inst->label << '\n';
+    return {};
+  }
+
   std::any printBranchZero(const char *opcode, const RV32IM_BZ_Inst *inst) {
     out << "  " << opcode << " ";
     print(inst->rs);
@@ -189,8 +198,12 @@ public:
 
   std::any visitRV32_IMBeqInst(RV32IM_BeqInst *) override { return {}; }
   std::any visitRV32_IMBneInst(RV32IM_BneInst *) override { return {}; }
-  std::any visitRV32_IMBltInst(RV32IM_BltInst *) override { return {}; }
-  std::any visitRV32_IMBgeInst(RV32IM_BgeInst *) override { return {}; }
+  std::any visitRV32_IMBltInst(RV32IM_BltInst *inst) override {
+    return printBranch("blt", inst);
+  }
+  std::any visitRV32_IMBgeInst(RV32IM_BgeInst *inst) override {
+    return printBranch("bge", inst);
+  }
   std::any visitRV32_IMBltuInst(RV32IM_BltuInst *) override { return {}; }
   std::any visitRV32_IMBgeuInst(RV32IM_BgeuInst *) override { return {}; }
 

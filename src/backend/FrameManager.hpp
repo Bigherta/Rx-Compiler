@@ -17,6 +17,7 @@ private:
 public:
   std::unordered_map<std::string, std::pair<stackTag, std::size_t>>
       stackOffsetMap;
+  std::unordered_map<BasicBlock *, ICmpInst *> branchComparisonTable;
   std::size_t currentOffset = 0;
   std::size_t frameSize = 0;
   std::optional<std::size_t> phiStartOffset = std::nullopt;
@@ -26,6 +27,7 @@ public:
   FrameManager(IRModules &modules) : modules(&modules) {}
   void clear() {
     stackOffsetMap.clear();
+    branchComparisonTable.clear();
     currentOffset = frameSize = 0;
   }
   TypeLayout distributeLayout(const TypeModule &type) const;

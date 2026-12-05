@@ -161,10 +161,33 @@ std::any FrameManager::visitFunctionModule(FunctionModule *node) {
 }
 
 std::any FrameManager::visitBasicBlock(BasicBlock *node) {
+  ICmpInst *lastIcmp = nullptr;
+  if (auto *cond = dynamic_cast<CondInst *>(node->terminator.get());
+      cond && !node->insts.empty()) {
+    auto *icmp = dynamic_cast<ICmpInst *>(node->insts.back().get());
+    if (icmp && icmp->hasSingleUse &&
+        icmp->cmpType->kind == llvmTypeKind::I32 &&
+        cond->cond == Operand(icmp->resultPtr)) {
+      switch (icmp->opKind) {
+      case ICmpOperator::Slt:
+      case ICmpOperator::Sge:
+      case ICmpOperator::Sgt:
+      case ICmpOperator::Sle:
+        lastIcmp = icmp;
+        branchComparisonTable.emplace(node, icmp);
+        break;
+      default:
+        break;
+      }
+    }
+  }
   for (const auto &phi : node->phis) {
     phi->accept(this);
   }
   for (const auto &inst : node->insts) {
+    if (lastIcmp && inst.get() == lastIcmp) {
+      continue;
+    }
     inst->accept(this);
   }
   return {};
