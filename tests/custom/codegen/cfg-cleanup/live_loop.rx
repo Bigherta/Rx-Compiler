@@ -1,0 +1,16 @@
+fn sum_except_two(limit: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut sum: i32 = 0;
+    while i < limit {
+        i += 1;
+        if i == 2 { continue; }
+        sum += i;
+    }
+    sum
+}
+
+fn main() {
+    println_i32(sum_except_two(0));
+    println_i32(sum_except_two(1));
+    println_i32(sum_except_two(5));
+}

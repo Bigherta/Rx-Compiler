@@ -3,6 +3,7 @@
 #include <any>
 #include <bit>
 #include <cstdint>
+#include <memory>
 #include <variant>
 
 std::any ReplacementOptimizer::visitIRModules(IRModules *modules) {
@@ -47,6 +48,21 @@ std::any ReplacementOptimizer::visitBasicBlock(BasicBlock *block) {
     inst->accept(this);
   }
   block->terminator->accept(this);
+  if (auto *condInst = dynamic_cast<CondInst *>(block->terminator.get());
+      condInst &&
+      std::holds_alternative<Operand::Immediate>(condInst->cond.operand)) {
+    auto condValue =
+        std::get<Operand::Immediate>(condInst->cond.operand).getValue();
+    if (condValue) {
+      block->terminator = std::make_unique<BrInst>(condInst->trueTarget);
+    } else {
+      block->terminator = std::make_unique<BrInst>(condInst->falseTarget);
+    }
+  }
+  if (auto *condInst = dynamic_cast<CondInst *>(block->terminator.get());
+      condInst && condInst->falseTarget == condInst->trueTarget) {
+    block->terminator = std::make_unique<BrInst>(condInst->trueTarget);
+  }
   return {};
 }
 
@@ -60,7 +76,8 @@ std::any ReplacementOptimizer::visitOperand(Operand *operand) {
   return false;
 }
 
-void ReplacementOptimizer::resolveReplacement(Operand &operand) {
+void ReplacementOptimizer::resolveReplacement(
+    Operand &operand, std::unordered_map<std::string, Operand> &replaceMap) {
   const auto *root = &operand;
   while (const auto *ssa = std::get_if<Operand::SSA>(&root->operand)) {
     const auto next = replaceMap.find(ssa->SSAName);

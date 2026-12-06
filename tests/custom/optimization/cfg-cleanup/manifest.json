@@ -1,0 +1,11 @@
+[
+  {
+    "source": "hot-branch.rx",
+    "stage": "optimization",
+    "compilation_success": true,
+    "description": "A constant branch in a hot loop has a side effect only in its unreachable arm.",
+    "io": [
+      { "input": "hot-branch.in", "output": "hot-branch.out" }
+    ]
+  }
+]

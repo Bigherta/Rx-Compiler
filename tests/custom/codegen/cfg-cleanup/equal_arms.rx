@@ -1,0 +1,15 @@
+fn choose(flag: bool) -> i32 {
+    if flag {
+        println_i32(1);
+        7
+    } else {
+        println_i32(2);
+        7
+    }
+}
+
+fn main() {
+    let flag = get_i32() != 0;
+    println_i32(choose(flag));
+    println_i32(choose(!flag));
+}

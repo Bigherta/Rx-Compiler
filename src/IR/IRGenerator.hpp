@@ -409,6 +409,8 @@ struct BasicBlock {
   std::vector<std::unique_ptr<PhiInst>> phis;
   std::vector<std::unique_ptr<Instruction>> insts;
   std::unique_ptr<Terminator> terminator;
+  std::vector<BasicBlock *> predecessors;
+  std::vector<BasicBlock *> successors;
   explicit BasicBlock(const std::string &name) : blockName(name) {}
   std::any accept(IRVisitor *visitor);
 };

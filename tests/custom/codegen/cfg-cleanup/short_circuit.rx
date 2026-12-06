@@ -1,0 +1,11 @@
+fn keep(left: bool, right: bool) -> i32 {
+    let a = true && left;
+    let b = false || right;
+    (a as i32) * 10 + (b as i32)
+}
+
+fn main() {
+    let flag = get_i32() != 0;
+    println_i32(keep(flag, !flag));
+    println_i32(keep(!flag, flag));
+}

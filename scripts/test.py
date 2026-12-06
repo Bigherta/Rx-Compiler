@@ -338,7 +338,10 @@ def run_case(case, commands, directory, compile_timeout, run_timeout, runtime=b"
         profile = prefix.with_suffix(".profile")
         command = expand(commands["run"], case.source, output, stdout=stdout, profile=profile,
                          runtime=runtime_path)
-        code = execute(command, prefix, run_timeout, stdin)
+        try:
+            code = execute(command, prefix, run_timeout, stdin)
+        except TestError as error:
+            raise TestError(f"io pair {index} ({stdin.name if stdin else 'empty stdin'}): {error}") from error
         if code != 0:
             raise TestError(f"io pair {index}: program exited {code}\n{excerpt(prefix.with_suffix('.stderr'))}")
         actual = prefix.with_suffix(".stdout").read_bytes()
@@ -389,11 +392,15 @@ def main():
                 raise TestError(f"no {stage} testcases match the selection")
         commands = {name: os.environ.get(f"RX_TEST_{name.upper()}", "")
                     for name in ("semantic", "ir", "codegen", "run")}
-        for stage in {c.compiler_command for c in cases} | ({"run"} if any(c.stage in RUNTIME_STAGES for c in cases) else set()):
-            if not commands[stage].strip():
-                raise TestError(f"set {stage.upper()} in config.mk before running these tests")
+        required = {c.compiler_command for c in cases}
+        if any(c.stage in RUNTIME_STAGES for c in cases):
+            required.add("run")
+        for name in required:
+            if not commands[name].strip():
+                raise TestError(f"set {name.upper()} in config.mk before running these tests")
         compile_timeout = positive_timeout("COMPILE_TIMEOUT", "30")
         run_timeout = positive_timeout("RUN_TIMEOUT", "10")
+        optimization_timeout = positive_timeout("RUN_TIMEOUT", "30")
         args.output_dir.mkdir(parents=True, exist_ok=True)
         directory = Path(tempfile.mkdtemp(prefix="run-", dir=args.output_dir.resolve()))
         reporter.start(cases, selected_filter, directory)
@@ -411,6 +418,14 @@ def main():
         if runtime.is_symlink() or not runtime.is_file() or runtime.stat().st_size > 8 * 1024 * 1024:
             raise TestError("BUILD must leave {runtime} as a regular assembly file of at most 8 MiB")
         runtime_bytes = runtime.read_bytes()
+        prepare_run = os.environ.get("RX_TEST_PREPARE_RUN", "").strip()
+        if "run" in required and prepare_run:
+            print("Preparing runner ...", flush=True)
+            prefix = directory / "prepare-run"
+            code = execute(prepare_run, prefix, 300)
+            if code:
+                details = excerpt(prefix.with_suffix(".stderr")) or excerpt(prefix.with_suffix(".stdout"))
+                raise TestError(f"PREPARE_RUN exited {code}\n{details}")
         failures = []
         executions = 0
         cycles = []
@@ -419,7 +434,8 @@ def main():
             work.mkdir()
             case_started = time.monotonic()
             try:
-                case_cycles = run_case(case, commands, work, compile_timeout, run_timeout, runtime_bytes)
+                timeout = optimization_timeout if case.optimization else run_timeout
+                case_cycles = run_case(case, commands, work, compile_timeout, timeout, runtime_bytes)
                 cycles.extend(case_cycles)
                 executions += len(case.io) if case.stage in RUNTIME_STAGES else 0
             except (TestError, OSError) as error:

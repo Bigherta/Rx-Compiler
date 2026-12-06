@@ -23,6 +23,12 @@ IR = ./target/oj-build/src/rx_compiler --emit-ir {source} -o {output}
 # Required for codegen/optimization tests: write RV32IM assembly to {output} (.s).
 CODEGEN = ./target/oj-build/src/rx_compiler {source} -o {output}
 
-# Required alongside IR/CODEGEN: run the assembly with the BUILD runtime in REIMU.
+# Build REIMU before timing individual runs. A custom RUN can supply its own
+# PREPARE_RUN if it also needs a setup step.
+ifeq ($(origin RUN),undefined)
+PREPARE_RUN ?= xmake f -y -P vendor/REIMU -m release -o target/reimu && \
+    xmake -y -P vendor/REIMU reimu
+# Run the assembly with the BUILD runtime in REIMU.
 RUN = xmake run -P vendor/REIMU reimu --memory=256M --stack=1M \
     -f {output},{runtime} -o {stdout} -p {profile} 1>&2
+endif

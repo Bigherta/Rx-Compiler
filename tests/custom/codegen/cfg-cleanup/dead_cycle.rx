@@ -1,0 +1,16 @@
+fn choose(limit: i32) -> i32 {
+    if 4 < 3 {
+        let mut i: i32 = 0;
+        while i < limit {
+            println_i32(i);
+            i += 1;
+        }
+        i
+    } else {
+        limit + 11
+    }
+}
+
+fn main() {
+    println_i32(choose(get_i32()));
+}

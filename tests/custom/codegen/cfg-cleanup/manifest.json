@@ -1,0 +1,30 @@
+[
+  {
+    "source": "short_circuit.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": "sample.in", "output": "short_circuit.out"}],
+    "description": "Fold the bypass edges in true && x and false || y while preserving both runtime values and builtin I/O calls."
+  },
+  {
+    "source": "dead_cycle.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": "sample.in", "output": "dead_cycle.out"}],
+    "description": "An untaken constant arm contains a loop with observable writes and a value flowing into the join."
+  },
+  {
+    "source": "equal_arms.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": "sample.in", "output": "equal_arms.out"}],
+    "description": "Both arms produce the same value, but their side effects must still follow the runtime condition."
+  },
+  {
+    "source": "live_loop.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": null, "output": "live_loop.out"}],
+    "description": "Zero iterations, normal backedges and continue backedges preserve the live counter and accumulator."
+  }
+]

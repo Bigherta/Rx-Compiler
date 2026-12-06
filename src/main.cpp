@@ -2,7 +2,9 @@
 #include "ASTPrinter.hpp"
 #include "IR/IRGenerator.hpp"
 #include "IR/IRPrinter.hpp"
+#include "Optimization/CFGOptimizer.hpp"
 #include "Optimization/DCEOptimizer.hpp"
+#include "Optimization/Mem2RegPromoter.hpp"
 #include "Optimization/ReplacementOptimizer.hpp"
 #include "RxLexer.h"
 #include "RxParser.h"
@@ -157,6 +159,12 @@ int main(int argc, char **argv) {
 
   ReplacementOptimizer replacementOptimizer;
   replacementOptimizer.visitIRModules(&modules);
+
+  for (auto &function : modules.functions) {
+    CFGBuilder cfg(*function);
+    Mem2RegPromoter mem2reg;
+    function->accept(&mem2reg);
+  }
 
   DCEOptimizer dceOptimizer;
   dceOptimizer.visitIRModules(&modules);

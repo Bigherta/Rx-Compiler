@@ -422,8 +422,8 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
       currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
           Register::t0, Register::t1, Register::t0));
       if (mask <= 2047) {
-        currentBlock->insts.emplace_back(
-            std::make_unique<RV32IM_AndiInst>(Register::t0, mask, Register::t0));
+        currentBlock->insts.emplace_back(std::make_unique<RV32IM_AndiInst>(
+            Register::t0, mask, Register::t0));
       } else {
         // Clear the high bits when the mask cannot be encoded by andi.
         currentBlock->insts.emplace_back(std::make_unique<RV32IM_SlliInst>(

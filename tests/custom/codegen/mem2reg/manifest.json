@@ -1,0 +1,9 @@
+[
+  {
+    "source": "replacement_chain.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "io": [{"input": "replacement_chain.in", "output": "replacement_chain.out"}],
+    "description": "Chains of single-write locals feed a join with a parameter on one path and a constant on the other."
+  }
+]

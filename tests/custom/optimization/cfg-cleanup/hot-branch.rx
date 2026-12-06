@@ -1,0 +1,14 @@
+fn main() {
+    let n = get_i32();
+    let mut i: i32 = 0;
+    let mut sum: i32 = 0;
+    while i < n {
+        let step: i32 = if 2 + 3 < 6 { i } else {
+            println_i32(-1);
+            0
+        };
+        sum += step;
+        i += 1;
+    }
+    println_i32(sum);
+}

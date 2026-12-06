@@ -9,6 +9,10 @@
 
 class ReplacementOptimizer : public IRBaseVisitor {
 public:
+  // Follow an acyclic SSA replacement chain and compress it to its final value.
+  static void resolveReplacement(
+      Operand &operand, std::unordered_map<std::string, Operand> &replaceMap);
+
   std::any visitIRModules(IRModules *) override;
   std::any visitFunctionModule(FunctionModule *) override;
   std::any visitBasicBlock(BasicBlock *) override;
@@ -31,9 +35,8 @@ private:
   bool canBeReplaced(Operand &operand) {
     return std::any_cast<bool>(visitOperand(&operand));
   }
-  void resolveReplacement(Operand &operand);
   void replace(Operand &operand) {
-    resolveReplacement(operand);
+    resolveReplacement(operand, replaceMap);
     stateChanged.set();
   }
   bool isConstant(Operand &operand) {
@@ -43,7 +46,7 @@ private:
     if (replaceMap.contains(ssaName)) {
       return;
     }
-    resolveReplacement(operand);
+    resolveReplacement(operand, replaceMap);
     if (const auto *ssa = std::get_if<Operand::SSA>(&operand.operand);
         ssa && ssa->SSAName == ssaName) {
       return;

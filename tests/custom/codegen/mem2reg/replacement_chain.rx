@@ -1,0 +1,14 @@
+fn select(flag: bool, input: i32) -> i32 {
+    let first = input;
+    let second = first;
+    let third = second;
+    let constant = 7;
+    let copy = constant;
+    if flag { third } else { copy }
+}
+
+fn main() {
+    let n = get_i32();
+    println_i32(select(true, n));
+    println_i32(select(false, n));
+}

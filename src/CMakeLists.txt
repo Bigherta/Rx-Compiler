@@ -75,7 +75,10 @@ add_executable(rx_compiler main.cpp
   Optimization/ReplacementOptimizer.hpp
   Optimization/ReplacementOptimizer.cpp
   Optimization/DCEOptimizer.hpp
-  Optimization/DCEOptimizer.cpp)
+  Optimization/DCEOptimizer.cpp
+  Optimization/CFGOptimizer.hpp
+  Optimization/Mem2RegPromoter.hpp
+  Optimization/Mem2RegPromoter.cpp)
 target_include_directories(rx_compiler PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/IR")
 target_link_libraries(rx_compiler PRIVATE rx_parser)
 
@@ -104,6 +107,28 @@ if(BUILD_TESTING AND RX_BUILD_IR_UNIT_TESTS)
         COMMAND "${RX_LLVM_AS}" "${ir_path}" -o "${ir_path}.bc")
       set_tests_properties("emit_place.verify.${case}" PROPERTIES DEPENDS "emit_place.${case}")
     endif()
+  endforeach()
+endif()
+
+option(RX_BUILD_OPTIMIZER_UNIT_TESTS "Build focused IR optimizer unit tests" OFF)
+if(BUILD_TESTING AND RX_BUILD_OPTIMIZER_UNIT_TESTS)
+  add_executable(rx_icmp_cond_tests
+    ../tests/unit/icmp_cond.cpp
+    Frontend/SymbolCollector.cpp
+    Frontend/SemanticAnalyzer.cpp
+    IR/IRGenerator.cpp
+    Optimization/ReplacementOptimizer.cpp
+    Optimization/DCEOptimizer.cpp)
+  target_include_directories(rx_icmp_cond_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/IR")
+  target_link_libraries(rx_icmp_cond_tests PRIVATE rx_parser)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(rx_icmp_cond_tests PRIVATE -O0 -g0)
+  endif()
+  foreach(case IN ITEMS
+      icmp_ne icmp_ne_zero_first trunc shared_zext icmp_eq icmp_eq_zero_first
+      icmp_ne_one function_scope trunc_plain_i8)
+    add_test(NAME "icmp_cond.${case}" COMMAND rx_icmp_cond_tests "${case}")
   endforeach()
 endif()
 
