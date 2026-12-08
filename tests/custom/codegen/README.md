@@ -40,6 +40,8 @@ make test FILTER=custom:codegen STAGE=codegen
 | `bool-memory.rx` | 布尔值的直接和间接字节读写；相邻整数哨兵 |
 | `calls.rx` | 零、一、二、八参数调用、a0–a7、嵌套调用、返回值和返回地址 |
 | `integer-comparison/` | 整数六种比较的 `0/1` 结果；有符号与无符号顺序、相等边界、最高位和比较立即数 |
+| `icmp-cond/` | 比较结果跨块使用、布尔条件及共享结果；替代 C++ 比较转换夹具的行为回归 |
+| `mem2reg/` | 替换链、分支隔离、循环 φ、布尔提升、地址逃逸及活跃性剪枝 |
 | `unconditional-jump/` | 嵌套循环与 `break` 产生的无条件跳转 |
 | `control-flow/` | 不含 `phi` 的条件分支、循环、`break` 和 `continue` |
 | `phi-scalar/` | 标量 `phi`：整数、布尔和地址；无条件边、条件短路边、多个前驱及单前驱 |

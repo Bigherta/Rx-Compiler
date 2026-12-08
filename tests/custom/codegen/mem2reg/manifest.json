@@ -5,5 +5,61 @@
     "compilation_success": true,
     "io": [{"input": "replacement_chain.in", "output": "replacement_chain.out"}],
     "description": "Chains of single-write locals feed a join with a parameter on one path and a constant on the other."
+  },
+  {
+    "source": "straight_line.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Ordered stores, intermediate loads and cross-slot replacement chains.",
+    "io": [{"input": null, "output": "straight_line.out"}]
+  },
+  {
+    "source": "branch_isolation.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "A missing assignment preserves the entry value; sibling branch stores do not leak.",
+    "io": [{"input": null, "output": "branch_isolation.out"}]
+  },
+  {
+    "source": "loop_exit.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Loop-carried values at exit after zero, one and multiple iterations.",
+    "io": [{"input": null, "output": "loop_exit.out"}]
+  },
+  {
+    "source": "iterated_frontier.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Conditional loop update, iterated dominance frontiers, continue and break edges.",
+    "io": [{"input": null, "output": "iterated_frontier.out"}]
+  },
+  {
+    "source": "parallel_phi.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Mutually dependent loop phis preserve simultaneous assignment semantics.",
+    "io": [{"input": null, "output": "parallel_phi.out"}]
+  },
+  {
+    "source": "bool_phi.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Loop-carried i8 boolean and i32 counter, including zero iterations.",
+    "io": [{"input": null, "output": "bool_phi.out"}]
+  },
+  {
+    "source": "escaped_slot.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Escaped storage stays addressable alongside a promoted scalar.",
+    "io": [{"input": null, "output": "escaped_slot.out"}]
+  },
+  {
+    "source": "existing_and_pruned_phi.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Rewrite existing expression phi inputs; merge overwrite makes prior definitions dead.",
+    "io": [{"input": null, "output": "existing_and_pruned_phi.out"}]
   }
 ]

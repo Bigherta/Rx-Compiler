@@ -1,0 +1,16 @@
+fn one_side(flag: bool) -> i32 {
+    let mut x = 10;
+    if flag { x = 20; }
+    x
+}
+fn siblings(flag: bool, n: i32) -> i32 {
+    let mut x = 10;
+    if flag { x = n + 1; } else { x = x + 100; }
+    x
+}
+fn main() {
+    println_i32(one_side(false));
+    println_i32(one_side(true));
+    println_i32(siblings(false, 7));
+    println_i32(siblings(true, 7));
+}

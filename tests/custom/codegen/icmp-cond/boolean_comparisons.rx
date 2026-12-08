@@ -1,0 +1,16 @@
+fn check(a: i32, b: i32) {
+    let predicate = a < b;
+    let marker = if a == b { 10 } else { 20 };
+    println_i32(marker);
+    if predicate != false { println_i32(1); } else { println_i32(0); }
+    if false != predicate { println_i32(1); } else { println_i32(0); }
+    if predicate { println_i32(1); } else { println_i32(0); }
+    if predicate == false { println_i32(1); } else { println_i32(0); }
+    if false == predicate { println_i32(1); } else { println_i32(0); }
+    if predicate != true { println_i32(1); } else { println_i32(0); }
+}
+fn main() {
+    check(-2147483648, 2147483647);
+    check(2147483647, -2147483648);
+    check(7, 7);
+}

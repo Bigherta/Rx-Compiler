@@ -1,0 +1,14 @@
+fn sum(n: i32) -> i32 {
+    let mut x = 10;
+    let mut i = 0;
+    while i < n {
+        x = x + 3;
+        i = i + 1;
+    }
+    x
+}
+fn main() {
+    println_i32(sum(0));
+    println_i32(sum(1));
+    println_i32(sum(4));
+}

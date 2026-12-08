@@ -1,0 +1,14 @@
+fn compute(n: i32) {
+    let mut x = n;
+    println_i32(x);
+    x = x + 5;
+    println_i32(x);
+    let mut y = x;
+    y = y + n;
+    x = y;
+    println_i32(x);
+}
+fn main() {
+    compute(4);
+    compute(-3);
+}

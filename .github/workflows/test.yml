@@ -40,6 +40,57 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  optimization:
+    name: Optimization regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gcc-14 g++-14 cmake python3-venv
+
+      - name: Set up xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: '2.9.9'
+
+      - name: Build and install REIMU
+        env:
+          CC: gcc-14
+          CXX: g++-14
+        run: |
+          xmake f -y -P vendor/REIMU -m release
+          xmake -y -P vendor/REIMU
+          xmake install -y -P vendor/REIMU -o "$PWD/target/reimu-install" reimu
+          test -x ./target/reimu-install/bin/reimu
+
+      - name: Install coverage tools
+        run: |
+          python3 -m venv target/coverage-venv
+          target/coverage-venv/bin/python -m pip install -r scripts/requirements-coverage.txt
+
+      - name: Run official and custom optimization tests with branch coverage
+        env:
+          PYTHON: target/coverage-venv/bin/python
+          RUN: ./target/reimu-install/bin/reimu --memory=256M --stack=1M -f {output},{runtime} -o {stdout} -p {profile} 1>&2
+        run: bash scripts/coverage.sh optimization
+
+      - name: Upload optimization coverage, cycle profiles and test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: optimization-test-logs
+          path: |
+            target/coverage-optimization/
+            target/tests/
+          if-no-files-found: warn
+          retention-days: 14
+
   ir:
     name: IR regression tests
     runs-on: ubuntu-24.04

@@ -1,0 +1,23 @@
+[
+  {
+    "source": "boolean_comparisons.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Cross-block comparison values, boolean conditions, comparisons with false in both operand orders, and comparison with true.",
+    "io": [{"input": null, "output": "boolean_comparisons.out"}]
+  },
+  {
+    "source": "shared_result.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Keep a comparison value usable by both conditional branches and a merged boolean result.",
+    "io": [{"input": null, "output": "shared_result.out"}]
+  },
+  {
+    "source": "function_scope.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Separate comparison-derived and boolean-parameter values with matching names across functions.",
+    "io": [{"input": null, "output": "function_scope.out"}]
+  }
+]

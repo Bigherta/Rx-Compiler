@@ -1,0 +1,15 @@
+fn toggle(n: i32) -> i32 {
+    let mut flag = false;
+    let mut i = 0;
+    while i < n {
+        flag = !flag;
+        i = i + 1;
+    }
+    if flag { 1 } else { 0 }
+}
+fn main() {
+    println_i32(toggle(0));
+    println_i32(toggle(1));
+    println_i32(toggle(2));
+    println_i32(toggle(5));
+}

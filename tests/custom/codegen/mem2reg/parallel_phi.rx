@@ -1,0 +1,18 @@
+fn swap_loop(n: i32) -> i32 {
+    let mut x = 1;
+    let mut y = 2;
+    let mut i = 0;
+    while i < n {
+        let old_x = x;
+        x = y;
+        y = old_x;
+        i = i + 1;
+    }
+    x * 10 + y
+}
+fn main() {
+    println_i32(swap_loop(0));
+    println_i32(swap_loop(1));
+    println_i32(swap_loop(2));
+    println_i32(swap_loop(5));
+}

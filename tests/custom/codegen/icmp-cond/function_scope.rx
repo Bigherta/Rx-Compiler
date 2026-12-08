@@ -1,0 +1,15 @@
+fn comparison_scope(a: i32, b: i32) -> i32 {
+    let widened = a < b;
+    if widened { 11 } else { 22 }
+}
+fn boolean_scope(widened: bool) -> i32 {
+    if widened { 33 } else { 44 }
+}
+fn main() {
+    println_i32(comparison_scope(1, 2));
+    println_i32(boolean_scope(false));
+    println_i32(comparison_scope(2, 1));
+    println_i32(boolean_scope(true));
+    println_i32(comparison_scope(7, 7));
+    println_i32(boolean_scope(false));
+}

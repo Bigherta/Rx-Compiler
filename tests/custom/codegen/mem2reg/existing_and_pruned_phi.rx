@@ -1,0 +1,17 @@
+fn expression(flag: bool) -> i32 {
+    let mut x = 3;
+    let result = if flag { x = x + 4; x } else { x = x + 9; x };
+    x * 100 + result
+}
+fn overwritten(flag: bool) -> i32 {
+    let mut x = 1;
+    if flag { x = 21; } else { x = 42; }
+    x = 99;
+    x
+}
+fn main() {
+    println_i32(expression(false));
+    println_i32(expression(true));
+    println_i32(overwritten(false));
+    println_i32(overwritten(true));
+}

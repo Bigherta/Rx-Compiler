@@ -1,5 +1,9 @@
 #include "Mem2RegPromoter.hpp"
 #include "IRGenerator.hpp"
+#include <cstddef>
+#include <cstdio>
+#include <memory>
+#include <unordered_map>
 
 std::any Mem2RegPromoter::visitFunctionModule(FunctionModule *function) {
   if (!function->entry) {
@@ -17,17 +21,61 @@ std::any Mem2RegPromoter::visitFunctionModule(FunctionModule *function) {
   for (auto &[name, block] : function->basicBlocks) {
     block->accept(this);
   }
-  for (auto &[ssaName, slot] : slotMap) {
-    if (slot.eligible && slot.init) {
-      toErase.emplace(slot.allocaInst);
-      toErase.emplace(slot.init);
-      for (auto &loadInst : slot.loads) {
-        replacements.emplace(loadInst->resultSSA.SSAName,
-                             slot.init->storeValue);
-        toErase.emplace(loadInst);
+  for (auto &[name, slot] : slotMap) {
+    if (slot.eligible) {
+      slot.liveInBlocks = slot.loadBeforeStoreBlocks;
+      std::deque<BasicBlock *> workQueue(slot.liveInBlocks.begin(),
+                                         slot.liveInBlocks.end());
+      while (!workQueue.empty()) {
+        auto *block = workQueue.back();
+        workQueue.pop_back();
+        for (auto *pred : block->predecessors) {
+          if (slot.defBlocks.contains(pred)) {
+            continue;
+          }
+          if (slot.liveInBlocks.emplace(pred).second) {
+            workQueue.emplace_back(pred);
+          }
+        }
+      }
+      if (slot.liveInBlocks.contains(function->entry)) {
+        slot.eligible = false;
       }
     }
   }
+  DominatorTreeBuilder builder(*function);
+  std::size_t phiCounter = 0;
+  auto generatePhiSSA = [&](const std::string name) {
+    return Operand::SSA{"_" + name + std::to_string(phiCounter++) + ".phi"};
+  };
+  for (auto &[name, slot] : slotMap) {
+    if (!slot.eligible) {
+      continue;
+    }
+    std::deque<BasicBlock *> workQueue(slot.defBlocks.begin(),
+                                       slot.defBlocks.end());
+    while (!workQueue.empty()) {
+      auto *block = workQueue.front();
+      workQueue.pop_front();
+      for (auto *frontierBlock : builder.dominanceFrontier.at(block)) {
+        if (!slot.liveInBlocks.contains(frontierBlock)) {
+          continue;
+        }
+        if (phiFor[frontierBlock].contains(name)) {
+          continue;
+        }
+        frontierBlock->phis.emplace_back(std::make_unique<PhiInst>(
+            generatePhiSSA(name),
+            std::make_unique<TypeModule>(*slot.allocaInst->allocaType),
+            std::vector<std::pair<Operand, BasicBlock *>>()));
+        phiFor[frontierBlock][name] = frontierBlock->phis.back().get();
+        if (!slot.defBlocks.contains(frontierBlock)) {
+          workQueue.push_back(frontierBlock);
+        }
+      }
+    }
+  }
+  rename(function->entry, &builder);
   if (!replacements.empty()) {
     Mem2RegReplacer replacer(replacements);
     function->accept(&replacer);
@@ -40,6 +88,8 @@ std::any Mem2RegPromoter::visitFunctionModule(FunctionModule *function) {
   slotMap.clear();
   replacements.clear();
   toErase.clear();
+  phiFor.clear();
+  valueStacks.clear();
   return {};
 }
 
@@ -66,14 +116,12 @@ std::any Mem2RegPromoter::visitLoadInst(LoadInst *inst) {
   auto iterator = slotMap.find(inst->ptrSSA.SSAName);
   if (iterator != slotMap.end() && iterator->second.eligible) {
     auto &slot = iterator->second;
-    if (!slot.init && currentBlock == currentFunction->entry) {
-      slot.eligible = false;
-    } else {
-      if (inst->loadType->kind == slot.allocaInst->allocaType->kind) {
-        slot.loads.emplace_back(inst);
-      } else{
-        slot.eligible = false;
+    if (inst->loadType->kind == slot.allocaInst->allocaType->kind) {
+      if (!slot.defBlocks.contains(currentBlock)) {
+        slot.loadBeforeStoreBlocks.emplace(currentBlock);
       }
+    } else {
+      slot.eligible = false;
     }
   }
   return {};
@@ -84,9 +132,8 @@ std::any Mem2RegPromoter::visitStoreInst(StoreInst *inst) {
   auto iterator = slotMap.find(inst->ptrSSA.SSAName);
   if (iterator != slotMap.end() && iterator->second.eligible) {
     auto &slot = iterator->second;
-    if (!slot.init && currentBlock == currentFunction->entry &&
-        slot.allocaInst->allocaType->kind == inst->storeType->kind) {
-      slot.init = inst;
+    if (slot.allocaInst->allocaType->kind == inst->storeType->kind) {
+      slot.defBlocks.emplace(currentBlock);
     } else {
       slot.eligible = false;
     }

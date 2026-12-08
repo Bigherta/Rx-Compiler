@@ -1,0 +1,12 @@
+fn check(a: i32, b: i32, other: bool) -> i32 {
+    let predicate = a < b;
+    let merged = if predicate { other } else { predicate };
+    let branch = if predicate { 10 } else { 20 };
+    branch + merged as i32
+}
+fn main() {
+    println_i32(check(1, 2, true));
+    println_i32(check(1, 2, false));
+    println_i32(check(2, 1, true));
+    println_i32(check(2, 1, false));
+}

@@ -100,15 +100,16 @@ target/coverage-venv/bin/python -m pip install -r scripts/requirements-coverage.
 PYTHON=target/coverage-venv/bin/python bash scripts/coverage.sh
 PYTHON=target/coverage-venv/bin/python bash scripts/coverage.sh ir
 PYTHON=target/coverage-venv/bin/python bash scripts/coverage.sh codegen
+PYTHON=target/coverage-venv/bin/python bash scripts/coverage.sh optimization
 ```
 
-脚本为每个阶段使用独立的构建目录，以 `-O0 --coverage` 构建并清除旧计数，再执行该阶段的回归测试。语义报告统计手写的前端，IR 报告再加入 `src/IR/`，Codegen 报告再加入 `src/backend/`。三种报告均排除 AST 打印器、ANTLR runtime、生成的 Parser 和标准库，并过滤异常抛出和不可达分支。IR 和 Codegen 需要与普通测试相同的运行依赖。
+脚本为每个阶段使用独立的构建目录，以 `-O0 --coverage` 构建并清除旧计数，再执行该阶段的回归测试。语义报告统计手写的前端，IR 报告再加入 `src/IR/`，Codegen 报告再加入 `src/backend/`，Optimization 报告还统计 `src/Optimization/`。四种报告均排除 AST 打印器、ANTLR runtime、生成的 Parser 和标准库，并过滤异常抛出和不可达分支。运行依赖与对应阶段的普通测试相同。
 
 - `target/coverage/index.html`：逐文件、逐行查看覆盖情况和未执行的分支；打开前保留同目录下所有文件。
 - `target/coverage/branches.txt`：每个文件的分支覆盖率。
 - `target/coverage/summary.json`：机器可读的覆盖率汇总。
 
-IR 和 Codegen 的报告文件名相同，分别写到 `target/coverage-ir/` 和 `target/coverage-codegen/`。GitHub Actions 将报告与测试日志上传到 `semantic-coverage`、`ir-test-logs` 和 `codegen-test-logs`。测试失败仍会生成已有覆盖率，且保留失败状态。目前不设覆盖率门槛。
+IR、Codegen 和 Optimization 的报告文件名相同，分别写到 `target/coverage-ir/`、`target/coverage-codegen/` 和 `target/coverage-optimization/`。GitHub Actions 独立运行四个阶段，将报告与测试日志上传到 `semantic-coverage`、`ir-test-logs`、`codegen-test-logs` 和 `optimization-test-logs`。Optimization 默认选择官方优化测试及所有自定义目录中声明为 `optimization` 的用例，并保存 REIMU cycles、逐输入 profile 和 `optimization-cycles.json`。测试失败仍会生成已有覆盖率，且保留失败状态。目前不设覆盖率门槛。
 
 ## Rx 语言参考
 

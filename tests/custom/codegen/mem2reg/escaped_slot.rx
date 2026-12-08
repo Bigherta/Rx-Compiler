@@ -1,0 +1,12 @@
+fn bump(value: &mut i32) { *value = *value + 7; }
+fn compute(flag: bool) -> i32 {
+    let mut escaped = 3;
+    let mut promoted = 5;
+    bump(&mut escaped);
+    if flag { promoted = escaped + 1; }
+    escaped * 100 + promoted
+}
+fn main() {
+    println_i32(compute(false));
+    println_i32(compute(true));
+}

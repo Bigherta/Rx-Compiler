@@ -18,8 +18,12 @@ case "$stage" in
     default_filter=official:codegen,custom:codegen
     coverage_sources='src/(Frontend|AST|IR|backend)/'
     ;;
+  optimization)
+    default_filter=official:optimization,custom
+    coverage_sources='src/(Frontend|AST|IR|backend|Optimization)/'
+    ;;
   *)
-    echo "Usage: $0 [semantic|ir|codegen]" >&2
+    echo "Usage: $0 [semantic|ir|codegen|optimization]" >&2
     exit 2
     ;;
 esac
