@@ -8,11 +8,8 @@
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
-#include <variant>
 #include <vector>
 
-// Promoted i8/i32 loads can appear in value operands, never in SSA-only
-// address or aggregate inputs.
 class Mem2RegReplacer : public IRBaseVisitor {
   std::unordered_map<std::string, Operand> &replacements;
 
@@ -207,7 +204,7 @@ public:
   }
 };
 
-class Mem2RegPromoter : public IRBaseVisitor {
+class Mem2RegPromoter {
 private:
   std::unordered_map<std::string, MemorySlot> slotMap;
   std::unordered_map<std::string, Operand> replacements;
@@ -215,17 +212,6 @@ private:
   std::unordered_map<BasicBlock *, std::unordered_map<std::string, PhiInst *>>
       phiFor;
   std::unordered_map<std::string, std::deque<Operand>> valueStacks;
-  FunctionModule *currentFunction;
-  BasicBlock *currentBlock;
-  void checkEligibility(const Operand &operand) {
-    if (std::holds_alternative<Operand::SSA>(operand.operand)) {
-      const auto &name = std::get<Operand::SSA>(operand.operand).SSAName;
-      auto iterator = slotMap.find(name);
-      if (iterator != slotMap.end()) {
-        iterator->second.eligible = false;
-      }
-    }
-  }
   void rename(BasicBlock *block, DominatorTreeBuilder *builder) {
     std::deque<const std::string *> pushedList;
     auto push = [&](const std::string &name, const Operand &operand) {
@@ -266,6 +252,32 @@ private:
   }
 
 public:
+  Mem2RegPromoter(FunctionModule *);
+  auto getScalarAlloca(Instruction *inst) -> AllocaInst * {
+    auto *alloca = dynamic_cast<AllocaInst *>(inst);
+    if (alloca && (alloca->allocaType->kind == llvmTypeKind::I32 ||
+                   alloca->allocaType->kind == llvmTypeKind::I8)) {
+      return alloca;
+    }
+    return nullptr;
+  };
+};
+
+class SlotChecker : public IRBaseVisitor {
+  std::unordered_map<std::string, MemorySlot> &slotMap;
+  BasicBlock *currentBlock = nullptr;
+  void checkEligibility(const Operand &operand) {
+    if (const auto *ssa = std::get_if<Operand::SSA>(&operand.operand)) {
+      auto slot = slotMap.find(ssa->SSAName);
+      if (slot != slotMap.end()) {
+        slot->second.eligible = false;
+      }
+    }
+  }
+
+public:
+  SlotChecker(std::unordered_map<std::string, MemorySlot> &slots)
+      : slotMap(slots) {}
   std::any visitFunctionModule(FunctionModule *) override;
   std::any visitBasicBlock(BasicBlock *) override;
   std::any visitPhiInst(PhiInst *) override;

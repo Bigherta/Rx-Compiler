@@ -1,26 +1,60 @@
 #include "Mem2RegPromoter.hpp"
 #include "IRGenerator.hpp"
 #include <cstddef>
-#include <cstdio>
 #include <memory>
-#include <unordered_map>
 
-std::any Mem2RegPromoter::visitFunctionModule(FunctionModule *function) {
+Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function) {
   if (!function->entry) {
-    return {};
+    return;
   }
-  currentFunction = function;
   for (const auto &inst : function->entry->insts) {
-    if (auto *allocaInst = dynamic_cast<AllocaInst *>(inst.get())) {
-      if (allocaInst->allocaType->kind == llvmTypeKind::I32 ||
-          allocaInst->allocaType->kind == llvmTypeKind::I8) {
-        slotMap.emplace(allocaInst->ptrSSA.SSAName, MemorySlot(allocaInst));
-      }
+    if (auto *alloca = getScalarAlloca(inst.get())) {
+      slotMap.try_emplace(alloca->ptrSSA.SSAName, alloca);
     }
   }
   for (auto &[name, block] : function->basicBlocks) {
-    block->accept(this);
+    if (block.get() == function->entry) {
+      continue;
+    }
+    auto &insts = block->insts;
+    for (std::size_t i = 0; i + 1 < insts.size(); ++i) {
+      auto *alloca = getScalarAlloca(insts[i].get());
+      if (!alloca) {
+        continue;
+      }
+      auto *store = dynamic_cast<StoreInst *>(insts[i + 1].get());
+      if (store && store->ptrSSA.SSAName == alloca->ptrSSA.SSAName &&
+          store->storeType->kind == alloca->allocaType->kind) {
+        slotMap.try_emplace(alloca->ptrSSA.SSAName, alloca);
+      }
+    }
   }
+  SlotChecker checker(slotMap);
+  function->accept(&checker);
+  std::vector<std::unique_ptr<Instruction>> moved;
+  for (auto &[name, block] : function->basicBlocks) {
+    if (block.get() == function->entry) {
+      continue;
+    }
+    for (auto &inst : block->insts) {
+      if (auto *alloca = dynamic_cast<AllocaInst *>(inst.get())) {
+        auto slot = slotMap.find(alloca->ptrSSA.SSAName);
+        if (slot != slotMap.end() && slot->second.eligible) {
+          moved.emplace_back(std::move(inst));
+        }
+      }
+    }
+    std::erase(block->insts, nullptr);
+  }
+  if (!moved.empty()) {
+    auto &entryInsts = function->entry->insts;
+    moved.reserve(moved.size() + entryInsts.size());
+    for (auto &inst : entryInsts) {
+      moved.push_back(std::move(inst));
+    }
+    entryInsts = std::move(moved);
+  }
+
   for (auto &[name, slot] : slotMap) {
     if (slot.eligible) {
       slot.liveInBlocks = slot.loadBeforeStoreBlocks;
@@ -90,10 +124,16 @@ std::any Mem2RegPromoter::visitFunctionModule(FunctionModule *function) {
   toErase.clear();
   phiFor.clear();
   valueStacks.clear();
+}
+
+std::any SlotChecker::visitFunctionModule(FunctionModule *function) {
+  for (auto &[name, block] : function->basicBlocks) {
+    block->accept(this);
+  }
   return {};
 }
 
-std::any Mem2RegPromoter::visitBasicBlock(BasicBlock *block) {
+std::any SlotChecker::visitBasicBlock(BasicBlock *block) {
   currentBlock = block;
   for (auto &inst : block->phis) {
     inst->accept(this);
@@ -105,14 +145,14 @@ std::any Mem2RegPromoter::visitBasicBlock(BasicBlock *block) {
   return {};
 }
 
-std::any Mem2RegPromoter::visitPhiInst(PhiInst *inst) {
+std::any SlotChecker::visitPhiInst(PhiInst *inst) {
   for (const auto &[operand, block] : inst->incoming) {
     checkEligibility(operand);
   }
   return {};
 }
 
-std::any Mem2RegPromoter::visitLoadInst(LoadInst *inst) {
+std::any SlotChecker::visitLoadInst(LoadInst *inst) {
   auto iterator = slotMap.find(inst->ptrSSA.SSAName);
   if (iterator != slotMap.end() && iterator->second.eligible) {
     auto &slot = iterator->second;
@@ -127,7 +167,7 @@ std::any Mem2RegPromoter::visitLoadInst(LoadInst *inst) {
   return {};
 }
 
-std::any Mem2RegPromoter::visitStoreInst(StoreInst *inst) {
+std::any SlotChecker::visitStoreInst(StoreInst *inst) {
   checkEligibility(inst->storeValue);
   auto iterator = slotMap.find(inst->ptrSSA.SSAName);
   if (iterator != slotMap.end() && iterator->second.eligible) {
@@ -141,31 +181,31 @@ std::any Mem2RegPromoter::visitStoreInst(StoreInst *inst) {
   return {};
 }
 
-std::any Mem2RegPromoter::visitBinaryInst(BinaryInst *inst) {
+std::any SlotChecker::visitBinaryInst(BinaryInst *inst) {
   checkEligibility(inst->leftChild);
   checkEligibility(inst->rightChild);
   return {};
 }
 
-std::any Mem2RegPromoter::visitICmpInst(ICmpInst *inst) {
+std::any SlotChecker::visitICmpInst(ICmpInst *inst) {
   checkEligibility(inst->leftChild);
   checkEligibility(inst->rightChild);
   return {};
 }
 
-std::any Mem2RegPromoter::visitCastInst(CastInst *inst) {
+std::any SlotChecker::visitCastInst(CastInst *inst) {
   checkEligibility(inst->castObj);
   return {};
 }
 
-std::any Mem2RegPromoter::visitCallInst(CallInst *inst) {
+std::any SlotChecker::visitCallInst(CallInst *inst) {
   for (const auto &param : inst->params) {
     checkEligibility(param.second);
   }
   return {};
 }
 
-std::any Mem2RegPromoter::visitGEPInst(GEPInst *inst) {
+std::any SlotChecker::visitGEPInst(GEPInst *inst) {
   checkEligibility(inst->initialPtr);
   for (const auto &operand : inst->indexOfElements) {
     checkEligibility(operand);
@@ -173,23 +213,23 @@ std::any Mem2RegPromoter::visitGEPInst(GEPInst *inst) {
   return {};
 }
 
-std::any Mem2RegPromoter::visitInsertvalueInst(InsertvalueInst *inst) {
+std::any SlotChecker::visitInsertvalueInst(InsertvalueInst *inst) {
   checkEligibility(inst->aggregatePtr);
   checkEligibility(inst->newElementValue);
   return {};
 }
 
-std::any Mem2RegPromoter::visitExtractvalueInst(ExtractvalueInst *inst) {
+std::any SlotChecker::visitExtractvalueInst(ExtractvalueInst *inst) {
   checkEligibility(inst->aggregateValue);
   return {};
 }
 
-std::any Mem2RegPromoter::visitCondInst(CondInst *inst) {
+std::any SlotChecker::visitCondInst(CondInst *inst) {
   checkEligibility(inst->cond);
   return {};
 }
 
-std::any Mem2RegPromoter::visitReturnInst(ReturnInst *inst) {
+std::any SlotChecker::visitReturnInst(ReturnInst *inst) {
   if (inst->returnValue) {
     checkEligibility(*inst->returnValue);
   }

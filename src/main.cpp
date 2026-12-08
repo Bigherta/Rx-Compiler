@@ -162,8 +162,7 @@ int main(int argc, char **argv) {
 
   for (auto &function : modules.functions) {
     CFGBuilder cfg(*function);
-    Mem2RegPromoter mem2reg;
-    function->accept(&mem2reg);
+    Mem2RegPromoter mem2reg(function.get());
   }
 
   DCEOptimizer dceOptimizer;
