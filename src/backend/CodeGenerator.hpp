@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -86,6 +87,32 @@ private:
   std::size_t emitOperandOffset(const Operand::SSA &operand) const {
     return manager.stackOffsetMap.at(operand.SSAName).second;
   }
+  bool canCopyPhisDirectly(const BasicBlock *source,
+                           const BasicBlock *merge) const {
+    std::unordered_set<std::size_t> targetOffsets;
+    for (const auto &phi : merge->phis) {
+      if (phi->type->kind != llvmTypeKind::I32 &&
+          phi->type->kind != llvmTypeKind::Ptr) {
+        return false;
+      }
+      targetOffsets.emplace(emitOperandOffset(phi->resultSSA));
+    }
+    // A direct copy must not overwrite any incoming value on this edge.
+    for (const auto &phi : merge->phis) {
+      for (const auto &[operand, block] : phi->incoming) {
+        if (block != source) {
+          continue;
+        }
+        if (const auto *ssa = std::get_if<Operand::SSA>(&operand.operand)) {
+          const auto &[tag, offset] = manager.stackOffsetMap.at(ssa->SSAName);
+          if (tag == stackTag::Value && targetOffsets.contains(offset)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
   void emitPhiAssemble(BasicBlock *source, BasicBlock *merge) {
     if (!merge->phis.empty()) {
       auto loadPhiOperand = [&](const auto &phi, const auto &operand,
@@ -118,9 +145,11 @@ private:
           std::unreachable();
         }
       };
-      if (merge->phis.size() == 1) {
-        const auto &phi = merge->phis.front();
-        if (auto layout = manager.distributeLayout(*phi->type); layout.size) {
+      if (merge->phis.size() == 1 || canCopyPhisDirectly(source, merge)) {
+        for (const auto &phi : merge->phis) {
+          if (!manager.distributeLayout(*phi->type).size) {
+            continue;
+          }
           for (const auto &[operand, block] : phi->incoming) {
             if (source == block) {
               if (std::holds_alternative<Operand::SSA>(operand.operand)) {
@@ -209,6 +238,16 @@ private:
                       std::size_t alignment = 4) {
     if (alignment == 4) {
       if (offset >= -2048 && offset <= 2047) {
+        if (rs1 == Register::sp && !insts.empty()) {
+          if (auto *store = dynamic_cast<RV32IM_SwInst *>(insts.back().get());
+              store && store->rs1 == rs1 && store->imm == offset) {
+            if (store->rs2 != rd) {
+              insts.emplace_back(
+                  std::make_unique<RV32IM_MvInst>(rd, store->rs2));
+            }
+            return;
+          }
+        }
         insts.emplace_back(std::make_unique<RV32IM_LwInst>(rs1, offset, rd));
       } else {
         insts.emplace_back(

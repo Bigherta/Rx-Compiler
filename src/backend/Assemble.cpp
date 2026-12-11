@@ -67,6 +67,10 @@ std::any RV32IM_NotInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMNotInst(this);
 }
 
+std::any RV32IM_MvInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMMvInst(this);
+}
+
 std::any RV32IM_LiInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMLiInst(this);
 }

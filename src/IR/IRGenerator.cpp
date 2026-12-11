@@ -982,6 +982,10 @@ std::any IRGenerator::visitComparisonExpr(ComparisonExprNode *node) {
   switch (node->op) {
   case ComparisonOperator::equal: {
     const Type &compareType = node->leftChildExpr->semantic->adjustedType;
+    if (SemanticAnalyzer::isIntegerType(compareType)) {
+      emitComparison(ICmpOperator::Eq, ICmpOperator::Eq);
+      break;
+    }
     auto mangling = SemanticAnalyzer::encodeType(compareType);
     registerEqualFunction(mangling, compareType);
     std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> callParams;
@@ -1000,6 +1004,10 @@ std::any IRGenerator::visitComparisonExpr(ComparisonExprNode *node) {
   }
   case ComparisonOperator::notEqual: {
     const Type &compareType = node->leftChildExpr->semantic->adjustedType;
+    if (SemanticAnalyzer::isIntegerType(compareType)) {
+      emitComparison(ICmpOperator::Ne, ICmpOperator::Ne);
+      break;
+    }
     auto mangling = SemanticAnalyzer::encodeType(compareType);
     registerEqualFunction(mangling, compareType);
     auto equalSSA = guard.makeSSA(SSAType::Value);

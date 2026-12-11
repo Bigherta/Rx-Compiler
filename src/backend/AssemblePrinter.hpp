@@ -277,7 +277,14 @@ public:
     out << '\n';
     return {};
   }
-  std::any visitRV32_IMMvInst(RV32IM_MvInst *) override { return {}; }
+  std::any visitRV32_IMMvInst(RV32IM_MvInst *inst) override {
+    out << "  mv ";
+    print(inst->rd);
+    out << ", ";
+    print(inst->rs);
+    out << '\n';
+    return {};
+  }
   std::any visitRV32_IMLiInst(RV32IM_LiInst *inst) override {
     out << "  li ";
     print(inst->rd);
