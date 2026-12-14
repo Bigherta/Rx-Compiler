@@ -1,23 +1,22 @@
 # 自定义 IR 测试
 
-所有 IR 回归统一由根目录 `make test` 管理，不再提供独立 Python 测试脚本。
-各分类目录保存静态 `.rx`、可选 `.in`、预期 `.out` 和 `manifest.json`。
+本目录有 **44 个独立 IR 用例**。运行器用本项目编译器生成 LLVM IR，再由
+`clang-22` 生成 RV32IM 汇编，最后在 REIMU 中执行并逐字节比较标准输出。
 
 ## 运行
 
 在仓库根目录执行：
 
 ```sh
-make test FILTER=custom:ir
 make test FILTER=custom:ir STAGE=ir
-make test FILTER=custom:ir:array-ir STAGE=ir
+make test FILTER=custom:ir:array-ir
+make test FILTER=custom:ir:cfg-pressure
 make test FILTER=custom:ir:vec-clone-ir VERBOSE=true
+make test FILTER=custom STAGE=ir
 ```
 
-本目录恰好保留 **200 个 IR 清单用例、200 个 `.rx` 文件**。
-语义拒绝测试复用已有前端测试集，不在这里重复铺开。
-`FILTER` 选择目录前缀，不支持文件名。单个源码可用
-`./target/oj-build/src/rx_compiler --check path/to/case.rx` 检查语义。
+最后一条还会跑从 `custom:codegen` 自动派生的 45 个 IR 用例。
+`FILTER` 选择目录前缀，不支持文件名。
 
 需要 CMake、GCC 14、Python 3、`clang-22`、xmake 和已构建的 REIMU。
 REIMU 首次构建：
@@ -32,42 +31,21 @@ xmake -y -P vendor/REIMU
 不要直接设置 `BUILD=` 来跳过它，否则每次运行新建的运行时文件为空。
 命令模板在 `config.mk`；日志、原始 IR、汇编和实际输出位于 `target/tests/run-*/`。
 
-## 覆盖与迁移边界
+## 按问题定位
 
-从原 18 个专项脚本中精选重点用例，删除相似常量、重复类型组合与冗余分支枚举，
-保留求值顺序、短路/提前返回、嵌套控制流、聚合读写、递归比较、深克隆和 Vec 扩容。
-预期结果来自原脚本的模型/断言，不是用待测编译器生成的输出。
-标量与控制流的参数表保存在 `.in` 中，保留边界值与布尔组合；
-Vec 修改还保留原固定种子的随机参考模型。
-聚合结果由 Rx 测试入口逐字段/元素输出；克隆用例还验证修改后的原值。
+| 目录 | 检查点 |
+| --- | --- |
+| `array-ir/` | 零长度和 4096 元素重复初始化的副作用、下标修改原数组、提前返回、多维和引用元素比较 |
+| `cfg-pressure/` | 大量合流块、深层短路、嵌套和连续的带值循环 |
+| `control-flow-ir/` | 操作数求值顺序、分支中途返回、短路轨迹、`break` 的值再次跳转、`continue` 后重算条件 |
+| `scalar-ir/`、`unit-ir/` | 整数极值、移位量掩码、回绕运算、Unit 实参的副作用 |
+| `method-call-ir/` | 同名方法、返回值再借用、接收者与实参求值顺序及中途返回 |
+| `struct-expr-ir/`、`struct-equality-ir/` | 乱序初始化、临时字段借用、空结构体、递归及相互递归比较 |
+| `clone-ir/`、`vec-clone-ir/` | 零长度字段、多层引用、嵌套 Box、带填充的元素、递归深克隆与同名固有方法 |
+| `vec-equality-ir/` | 两个空向量、共享 128 个元素的前缀、第 129 个元素不同及修正后相等 |
+| `vec-mutation-ir/` | 扩容后克隆、移除非整字长元素、清空再填、可变引用移动、固定种子的随机操作与参考结果 |
 
-| 类别 | 用例数 |
-| --- | ---: |
-| 基础入口与提前返回 | 2 |
-| 标量 / Unit | 14 / 5 |
-| 数组构造与下标 / 数组比较 | 20 / 14 |
-| 结构体构造与字段 / 结构体比较 | 10 / 12 |
-| 数组与结构体 Clone / Vec Clone | 10 / 10 |
-| Box/Vec 基础 / Vec 比较 / Vec 修改 | 10 / 9 / 10 |
-| 方法调用 | 14 |
-| if / if 合流 | 6 / 12 |
-| 短路逻辑 / 发散传播与求值顺序 | 10 / 10 |
-| loop / while | 12 / 10 |
-| **合计** | **200** |
-
-合法程序使用同一条流程：本项目编译器 → LLVM IR → Clang `-O0` RV32IM 汇编 →
-REIMU → 逐字节比较标准输出。崩溃、超时、无效 IR、
-执行失败和输出差异都不能算作通过。不会调用参考 `rustc` 替代自有后端。
-
-这是端到端行为回归，不等价于原脚本的所有白盒断言：不再逐条检查
-`insertvalue`/GEP/PHI 数量、helper 调用图、精确容量、指针身份、
-分配次数/字节数/对齐或分配器哨兵，也不再执行宿主机 `-O0/-O2` 组合。
-Vec 输入改由合法 Rx `new/push` 构造，原用例名中的容量/布局描述保留用于追溯，
-不表示能通过 Rx 强制构造或断言原 LLVM fixture 的精确内部状态。
-有意发散的函数只生成代码，不从 `main` 调用；不新增对 Rx UB 的要求。
-
-遗留 `runtime.c`/`runtime.s` 是旧测试的辅助资料，
-不参与当前清单执行，不能替换产品运行时。
-
-新增测试直接添加源码、独立预期输出和清单条目，不再创建专项运行脚本。
-通用运行器和汇编处理工具位于 `scripts/`；官方测试仍位于 `tests/official/`。
+清单使用 `"stage": "ir"`、`"compilation_success": true` 和至少一组 `io`。
+无输入用 `"input": null`，空输出用空 `.out`。预期值应独立于待测编译器计算。
+例如克隆用例会修改副本并输出原值，从而发现错误共享；这些行为测试不直接断言
+LLVM 指令数量、辅助函数调用图、指针身份、容量或分配器内部状态。

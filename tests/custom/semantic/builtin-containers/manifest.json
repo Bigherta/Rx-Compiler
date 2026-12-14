@@ -1,0 +1,32 @@
+[
+  {
+    "source": "acc-associated-container-signatures.rx",
+    "stage": "semantic",
+    "compilation_success": true,
+    "description": "All six container signatures support concrete types, cached instances, receiver parameters, and non-Copy elements."
+  },
+  {
+    "source": "rej-associated-item-type-arguments.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "Associated item type arguments are rejected even when the base signature is cached."
+  },
+  {
+    "source": "rej-container-type-argument-count.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "Container qualifiers accept exactly one concrete type argument."
+  },
+  {
+    "source": "rej-undefined-element-type.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "An invalid element type propagates Error instead of creating a builtin signature."
+  },
+  {
+    "source": "rej-blocked-mutable-receiver.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "An explicit mutable receiver argument must preserve an outer Vec indexing restriction."
+  }
+]

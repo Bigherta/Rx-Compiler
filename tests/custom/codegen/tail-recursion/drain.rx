@@ -1,0 +1,11 @@
+fn drain() {
+    let value = get_i32();
+    if value == 0 { return; }
+    println_i32(value);
+    drain();
+}
+
+fn main() {
+    drain();
+    println_i32(get_i32());
+}

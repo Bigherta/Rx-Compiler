@@ -1,0 +1,26 @@
+fn short_lived(a: i32, b: i32, c: i32, d: i32) -> i32 {
+    let first = a + b;
+    (first * a - b) * c + d
+}
+
+fn long_lived(a: i32, b: i32, c: i32, d: i32) -> i32 {
+    let last = a - b;
+    (a * b + c) * d - last
+}
+
+fn combine(a: i32, b: i32, c: i32, d: i32, e: i32) -> i32 {
+    (a - b) * (c + d) + e
+}
+
+fn same_end(a: i32, b: i32, c: i32, d: i32) -> i32 {
+    combine(a, b, c, d, a + b)
+}
+
+fn main() {
+    println_i32(short_lived(2, 3, 4, 5));
+    println_i32(long_lived(2, 3, 4, 5));
+    println_i32(same_end(2, 3, 4, 5));
+    println_i32(short_lived(-3, 5, 2, 11));
+    println_i32(long_lived(-3, 5, 2, 11));
+    println_i32(same_end(-3, 5, 2, 11));
+}

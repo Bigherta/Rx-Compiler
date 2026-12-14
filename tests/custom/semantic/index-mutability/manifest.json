@@ -1,0 +1,14 @@
+[
+  {
+    "source": "acc-index-projections.rx",
+    "stage": "semantic",
+    "compilation_success": true,
+    "description": "Preserve mutable access before Vec indexing, shared reads, field projections, and independent copied values."
+  },
+  {
+    "source": "rej-shared-array-field-reference.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "Field access must preserve a shared array dereference restriction."
+  }
+]

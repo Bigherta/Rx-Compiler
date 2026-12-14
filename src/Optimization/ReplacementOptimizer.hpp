@@ -13,7 +13,6 @@ public:
   static void resolveReplacement(
       Operand &operand, std::unordered_map<std::string, Operand> &replaceMap);
 
-  std::any visitIRModules(IRModules *) override;
   std::any visitFunctionModule(FunctionModule *) override;
   std::any visitBasicBlock(BasicBlock *) override;
   std::any visitOperand(Operand *) override;

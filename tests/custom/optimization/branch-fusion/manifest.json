@@ -1,0 +1,14 @@
+[
+  {
+    "source": "phi-loop.rx",
+    "stage": "optimization",
+    "compilation_success": true,
+    "io": [
+      {
+        "input": "phi-loop.in",
+        "output": "phi-loop.out"
+      }
+    ],
+    "description": "Exercise fused loop and if conditions, merging both if values and recording REIMU cycles."
+  }
+]

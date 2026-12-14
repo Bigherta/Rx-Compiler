@@ -86,6 +86,7 @@ Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function) {
     if (!slot.eligible) {
       continue;
     }
+    toErase.emplace(slot.allocaInst);
     std::deque<BasicBlock *> workQueue(slot.defBlocks.begin(),
                                        slot.defBlocks.end());
     while (!workQueue.empty()) {
@@ -126,23 +127,9 @@ Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function) {
   valueStacks.clear();
 }
 
-std::any SlotChecker::visitFunctionModule(FunctionModule *function) {
-  for (auto &[name, block] : function->basicBlocks) {
-    block->accept(this);
-  }
-  return {};
-}
-
 std::any SlotChecker::visitBasicBlock(BasicBlock *block) {
   currentBlock = block;
-  for (auto &inst : block->phis) {
-    inst->accept(this);
-  }
-  for (auto &inst : block->insts) {
-    inst->accept(this);
-  }
-  block->terminator->accept(this);
-  return {};
+  return IRBaseVisitor::visitBasicBlock(block);
 }
 
 std::any SlotChecker::visitPhiInst(PhiInst *inst) {

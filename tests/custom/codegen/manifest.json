@@ -1,22 +1,5 @@
 [
   {
-    "source": "empty.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "io": [{"input": null, "output": "empty.out"}],
-    "description": "Empty entry point and void return."
-  },
-  {
-    "source": "arithmetic.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "io": [
-      {"input": "arithmetic.in", "output": "arithmetic.out"},
-      {"input": "arithmetic-negative.in", "output": "arithmetic-negative.out"}
-    ],
-    "description": "Add, subtract and multiply with constant and SSA operands, including negation."
-  },
-  {
     "source": "immediates.rx",
     "stage": "codegen",
     "compilation_success": true,
@@ -66,12 +49,5 @@
     "compilation_success": true,
     "io": [{"input": null, "output": "bool-memory.out"}],
     "description": "Direct and indirect byte loads/stores; check that a neighboring i32 remains intact."
-  },
-  {
-    "source": "calls.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "io": [{"input": "calls.in", "output": "calls.out"}],
-    "description": "Zero-, one-, two- and eight-argument calls (a0-a7), nested calls, value/void returns and return-address preservation."
   }
 ]

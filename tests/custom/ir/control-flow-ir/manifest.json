@@ -1,111 +1,83 @@
 [
   {
-    "source": "assignment_order.rx",
+    "source": "nested_trace.rx",
     "stage": "ir",
     "compilation_success": true,
     "io": [
       {
-        "input": "assignment_order.in",
-        "output": "assignment_order.out"
+        "input": "nested_trace.in",
+        "output": "nested_trace.out"
       }
     ]
   },
   {
-    "source": "compound_order.rx",
+    "source": "mixed_break_return_continue.rx",
     "stage": "ir",
     "compilation_success": true,
     "io": [
       {
-        "input": "compound_order.in",
-        "output": "compound_order.out"
+        "input": "mixed_break_return_continue.in",
+        "output": "mixed_break_return_continue.out"
       }
     ]
   },
   {
-    "source": "binary_left_end.rx",
+    "source": "operand_exits.rx",
     "stage": "ir",
     "compilation_success": true,
+    "description": "Distinguish early exits from assignment, arithmetic, comparison and call operands.",
     "io": [
       {
-        "input": "binary_left_end.in",
-        "output": "binary_left_end.out"
+        "input": null,
+        "output": "operand_exits.out"
       }
     ]
   },
   {
-    "source": "binary_right_end.rx",
+    "source": "branch_exits.rx",
     "stage": "ir",
     "compilation_success": true,
+    "description": "Return from both arms or the condition of an else-if chain.",
     "io": [
       {
-        "input": "binary_right_end.in",
-        "output": "binary_right_end.out"
+        "input": null,
+        "output": "branch_exits.out"
       }
     ]
   },
   {
-    "source": "dereference_end.rx",
+    "source": "break_values.rx",
     "stage": "ir",
     "compilation_success": true,
+    "description": "A break value may itself break or continue. Compile a separate loop with no exit.",
     "io": [
       {
-        "input": "dereference_end.in",
-        "output": "dereference_end.out"
+        "input": null,
+        "output": "break_values.out"
       }
     ]
   },
   {
-    "source": "let_end.rx",
+    "source": "nested_conditions.rx",
     "stage": "ir",
     "compilation_success": true,
+    "description": "Exercise both a nested condition and short-circuit expressions in branch tails.",
     "io": [
       {
-        "input": "let_end.in",
-        "output": "let_end.out"
+        "input": "nested_conditions.in",
+        "output": "nested_conditions.out"
       }
     ]
   },
   {
-    "source": "argument_first_end.rx",
+    "source": "while_condition.rx",
     "stage": "ir",
     "compilation_success": true,
+    "description": "Observe nested condition loops, early condition returns and rechecks after continue.",
     "io": [
       {
-        "input": "argument_first_end.in",
-        "output": "argument_first_end.out"
-      }
-    ]
-  },
-  {
-    "source": "argument_second_end.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": "argument_second_end.in",
-        "output": "argument_second_end.out"
-      }
-    ]
-  },
-  {
-    "source": "argument_third_end.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": "argument_third_end.in",
-        "output": "argument_third_end.out"
-      }
-    ]
-  },
-  {
-    "source": "compare_right_end_0.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": "compare_right_end_0.in",
-        "output": "compare_right_end_0.out"
+        "input": "while_condition.in",
+        "output": "while_condition.out"
       }
     ]
   }

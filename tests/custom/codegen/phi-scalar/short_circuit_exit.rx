@@ -1,0 +1,28 @@
+fn early_and(flag: bool) -> i32 { (flag && { return 7; false }) as i32 }
+fn early_or(flag: bool) -> i32 { (flag || { return 7; false }) as i32 }
+
+fn exit_loop(flag: bool) -> i32 {
+    loop {
+        let value = flag || { break 7; false };
+        break 10 + value as i32;
+    }
+}
+
+fn retry() -> i32 {
+    let mut n = 0;
+    loop {
+        n += 1;
+        let value = (n < 3) && { continue; false };
+        break n * 10 + value as i32;
+    }
+}
+
+fn main() {
+    println_i32(early_and(false));
+    println_i32(early_and(true));
+    println_i32(early_or(false));
+    println_i32(early_or(true));
+    println_i32(exit_loop(false));
+    println_i32(exit_loop(true));
+    println_i32(retry());
+}

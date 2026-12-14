@@ -1,0 +1,23 @@
+[
+  {
+    "source": "discarded_call.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Preserve a live value across a discarded read and check that the read still consumes input.",
+    "io": [{"input": "discarded_call.in", "output": "discarded_call.out"}]
+  },
+  {
+    "source": "unused_phi.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Keep the counter and accumulator intact when tail recursion introduces an unused parameter phi.",
+    "io": [{"input": null, "output": "unused_phi.out"}]
+  },
+  {
+    "source": "poison.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Merge a zero-length array literal with a parameter and compare structs containing the result.",
+    "io": [{"input": null, "output": "poison.out"}]
+  }
+]

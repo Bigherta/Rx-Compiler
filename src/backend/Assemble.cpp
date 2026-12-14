@@ -37,11 +37,35 @@ std::any RV32IM_SlliInst::accept(AssembleVisitor *visitor) { return visitor->vis
 std::any RV32IM_SrliInst::accept(AssembleVisitor *visitor) { return visitor->visitRV32_IMSrliInst(this); }
 std::any RV32IM_SraiInst::accept(AssembleVisitor *visitor) { return visitor->visitRV32_IMSraiInst(this); }
 
+std::any RV32IM_LuiInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMLuiInst(this);
+}
+
+std::any RV32IM_AuipcInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMAuipcInst(this);
+}
+
+std::any RV32IM_JalInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMJalInst(this);
+}
+
+std::any RV32IM_JalrInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMJalrInst(this);
+}
+
 std::any RV32IM_MulInst::accept(AssembleVisitor *visitor) { return visitor->visitRV32_IMMulInst(this); }
 std::any RV32IM_DivInst::accept(AssembleVisitor *visitor) { return visitor->visitRV32_IMDivInst(this); }
 std::any RV32IM_DivuInst::accept(AssembleVisitor *visitor) { return visitor->visitRV32_IMDivuInst(this); }
 std::any RV32IM_RemInst::accept(AssembleVisitor *visitor) { return visitor->visitRV32_IMRemInst(this); }
 std::any RV32IM_RemuInst::accept(AssembleVisitor *visitor) { return visitor->visitRV32_IMRemuInst(this); }
+
+std::any RV32IM_LbInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMLbInst(this);
+}
+
+std::any RV32IM_LhInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMLhInst(this);
+}
 
 std::any RV32IM_LwInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMLwInst(this);
@@ -51,12 +75,20 @@ std::any RV32IM_LbuInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMLbuInst(this);
 }
 
+std::any RV32IM_LhuInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMLhuInst(this);
+}
+
 std::any RV32IM_SwInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMSwInst(this);
 }
 
 std::any RV32IM_SbInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMSbInst(this);
+}
+
+std::any RV32IM_ShInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMShInst(this);
 }
 
 std::any RV32IM_NegInst::accept(AssembleVisitor *visitor) {
@@ -75,12 +107,28 @@ std::any RV32IM_LiInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMLiInst(this);
 }
 
+std::any RV32IM_BeqInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMBeqInst(this);
+}
+
+std::any RV32IM_BneInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMBneInst(this);
+}
+
 std::any RV32IM_BltInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMBltInst(this);
 }
 
 std::any RV32IM_BgeInst::accept(AssembleVisitor *visitor) {
   return visitor->visitRV32_IMBgeInst(this);
+}
+
+std::any RV32IM_BltuInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMBltuInst(this);
+}
+
+std::any RV32IM_BgeuInst::accept(AssembleVisitor *visitor) {
+  return visitor->visitRV32_IMBgeuInst(this);
 }
 
 std::any RV32IM_BeqzInst::accept(AssembleVisitor *visitor) {

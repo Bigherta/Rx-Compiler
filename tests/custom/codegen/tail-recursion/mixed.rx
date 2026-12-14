@@ -1,0 +1,45 @@
+fn sum_odds(n: i32) -> i32 {
+    if n <= 0 { return 0; }
+    if n % 2 == 0 { return sum_odds(n - 1); }
+    sum_odds(n - 1) + n
+}
+
+fn discard(n: i32) -> i32 {
+    if n == 0 {
+        println_i32(17);
+        return 0;
+    }
+    discard(n - 1);
+    n
+}
+
+fn decrement(n: i32) -> i32 { n - 1 }
+
+fn nested(n: i32) -> i32 {
+    if n <= 0 { return decrement(n); }
+    nested(nested(n - 1))
+}
+
+fn record(n: i32, digits: &mut i32) -> i32 {
+    if n == 0 { return 7; }
+    let result = record(n - 1, digits);
+    *digits = *digits * 10 + n;
+    result
+}
+
+fn previous(n: i32, value: &i32) -> i32 {
+    let current = n + 10;
+    if n == 0 { return *value; }
+    previous(n - 1, &current)
+}
+
+fn main() {
+    println_i32(sum_odds(6));
+    println_i32(discard(4));
+    println_i32(nested(4));
+    let mut digits = 0;
+    println_i32(record(4, &mut digits));
+    println_i32(digits);
+    let seed = 42;
+    println_i32(previous(3, &seed));
+}

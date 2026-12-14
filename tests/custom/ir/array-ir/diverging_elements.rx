@@ -1,0 +1,20 @@
+fn list() -> i32 {
+    let a: [i32; 3] = [1, { return 17; }, 3];
+    99
+}
+
+fn repeat() -> i32 {
+    let a: [i32; 3] = [{ return 19; }; 3];
+    99
+}
+
+fn index() -> i32 {
+    let a: [i32; 2] = [4, 9];
+    a[{ return 23; }]
+}
+
+fn main() {
+    println_i32(list());
+    println_i32(repeat());
+    println_i32(index());
+}

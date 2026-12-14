@@ -1,12 +1,17 @@
 #include "FrameManager.hpp"
 #include "IRGenerator.hpp"
+#include "LiveAnalyzer.hpp"
+#include "RegisterAllocator.hpp"
 #include <cstddef>
 
 std::any FrameManager::visitPhiInst(PhiInst *inst) {
+  if (registerMap.contains(inst->resultSSA.SSAName)) {
+    return {};
+  }
   auto resultLayout = distributeLayout(*inst->type);
   alignUp(resultLayout.alignment);
   stackOffsetMap.emplace(inst->resultSSA.SSAName,
-                         std::make_pair(stackTag::Value, currentOffset));
+                         std::make_pair(stackTag::StoredValue, currentOffset));
   currentOffset += resultLayout.size;
   return {};
 }
@@ -15,43 +20,55 @@ std::any FrameManager::visitAllocaInst(AllocaInst *inst) {
   auto objectLayout = modules->layout(*inst->allocaType);
   alignUp(objectLayout.alignment);
   stackOffsetMap.emplace(inst->ptrSSA.SSAName,
-                         std::make_pair(stackTag::Addr, currentOffset));
+                         std::make_pair(stackTag::StackAddr, currentOffset));
   currentOffset += objectLayout.size;
   return {};
 }
 
 std::any FrameManager::visitLoadInst(LoadInst *inst) {
+  if (registerMap.contains(inst->resultSSA.SSAName)) {
+    return {};
+  }
   auto resultLayout = distributeLayout(*inst->loadType);
   alignUp(resultLayout.alignment);
   stackOffsetMap.emplace(inst->resultSSA.SSAName,
-                         std::make_pair(stackTag::Value, currentOffset));
+                         std::make_pair(stackTag::StoredValue, currentOffset));
   currentOffset += resultLayout.size;
   return {};
 }
 
 std::any FrameManager::visitBinaryInst(BinaryInst *inst) {
+  if (registerMap.contains(inst->resultPtr.SSAName)) {
+    return {};
+  }
   auto resultLayout = distributeLayout(*inst->type);
   alignUp(resultLayout.alignment);
   stackOffsetMap.emplace(inst->resultPtr.SSAName,
-                         std::make_pair(stackTag::Value, currentOffset));
+                         std::make_pair(stackTag::StoredValue, currentOffset));
   currentOffset += resultLayout.size;
   return {};
 }
 
 std::any FrameManager::visitICmpInst(ICmpInst *inst) {
+  if (registerMap.contains(inst->resultPtr.SSAName)) {
+    return {};
+  }
   auto resultLayout = distributeLayout(TypeModule(llvmTypeKind::I1));
   alignUp(resultLayout.alignment);
   stackOffsetMap.emplace(inst->resultPtr.SSAName,
-                         std::make_pair(stackTag::Value, currentOffset));
+                         std::make_pair(stackTag::StoredValue, currentOffset));
   currentOffset += resultLayout.size;
   return {};
 }
 
 std::any FrameManager::visitCastInst(CastInst *inst) {
+  if (registerMap.contains(inst->resultPtr.SSAName)) {
+    return {};
+  }
   auto resultLayout = distributeLayout(*inst->toType);
   alignUp(resultLayout.alignment);
   stackOffsetMap.emplace(inst->resultPtr.SSAName,
-                         std::make_pair(stackTag::Value, currentOffset));
+                         std::make_pair(stackTag::StoredValue, currentOffset));
   currentOffset += resultLayout.size;
   return {};
 }
@@ -60,21 +77,24 @@ std::any FrameManager::visitCallInst(CallInst *inst) {
   if (currentFunction) {
     currentFunction->hasCall = true;
   }
-  if (inst->resultPtr) {
+  if (inst->resultPtr && !registerMap.contains(inst->resultPtr->SSAName)) {
     auto resultLayout = distributeLayout(*inst->resultType);
     alignUp(resultLayout.alignment);
-    stackOffsetMap.emplace((*inst->resultPtr).SSAName,
-                           std::make_pair(stackTag::Value, currentOffset));
+    stackOffsetMap.emplace(inst->resultPtr->SSAName,
+                           std::make_pair(stackTag::StoredValue, currentOffset));
     currentOffset += resultLayout.size;
   }
   return {};
 }
 
 std::any FrameManager::visitGEPInst(GEPInst *inst) {
+  if (registerMap.contains(inst->resultPtr.SSAName)) {
+    return {};
+  }
   auto resultLayout = distributeLayout(TypeModule(llvmTypeKind::Ptr));
   alignUp(resultLayout.alignment);
   stackOffsetMap.emplace(inst->resultPtr.SSAName,
-                         std::make_pair(stackTag::Value, currentOffset));
+                         std::make_pair(stackTag::StoredValue, currentOffset));
   currentOffset += resultLayout.size;
   return {};
 }
@@ -83,16 +103,19 @@ std::any FrameManager::visitInsertvalueInst(InsertvalueInst *inst) {
   auto resultLayout = distributeLayout(*inst->aggregateType);
   alignUp(resultLayout.alignment);
   stackOffsetMap.emplace(inst->resultPtr.SSAName,
-                         std::make_pair(stackTag::Value, currentOffset));
+                         std::make_pair(stackTag::StoredValue, currentOffset));
   currentOffset += resultLayout.size;
   return {};
 }
 
 std::any FrameManager::visitExtractvalueInst(ExtractvalueInst *inst) {
+  if (registerMap.contains(inst->resultPtr.SSAName)) {
+    return {};
+  }
   auto resultLayout = distributeLayout(*inst->extractType);
   alignUp(resultLayout.alignment);
   stackOffsetMap.emplace(inst->resultPtr.SSAName,
-                         std::make_pair(stackTag::Value, currentOffset));
+                         std::make_pair(stackTag::StoredValue, currentOffset));
   currentOffset += resultLayout.size;
   return {};
 }
@@ -116,10 +139,19 @@ void FrameManager::alignUp(std::size_t alignment) {
   currentOffset = (currentOffset + alignment - 1) / alignment * alignment;
 }
 
-std::any FrameManager::visitFunctionModule(FunctionModule *node) {
-  currentFunction = node;
+std::any FrameManager::visitFunctionModule(FunctionModule *function) {
+  LiveAnalyzer analyzer(*function);
+  LinearScanRegisterAllocator allocator;
+  auto &intervals = analyzer.getIntervals();
+  allocator.linearScanRegisterAllocate(intervals, analyzer.getStackOnly());
+  for (const auto &[name, interval] : intervals) {
+    if (interval.regId) {
+      registerMap.emplace(name, *interval.regId);
+    }
+  }
+  currentFunction = function;
   std::size_t maxCallSize = 0;
-  for (const auto &[blockName, basicBlock] : node->basicBlocks) {
+  for (const auto &[blockName, basicBlock] : function->basicBlocks) {
     for (const auto &inst : basicBlock->insts) {
       if (auto *callInst = dynamic_cast<CallInst *>(inst.get())) {
         if (callInst->params.size() > 8) {
@@ -130,15 +162,18 @@ std::any FrameManager::visitFunctionModule(FunctionModule *node) {
     }
   }
   currentOffset = maxCallSize;
-  for (const auto &[type, paramSSA] : node->paramTypes) {
+  for (const auto &[type, paramSSA] : function->paramTypes) {
+    if (registerMap.contains(paramSSA.SSAName)) {
+      continue;
+    }
     auto resultLayout = distributeLayout(*type);
     alignUp(resultLayout.alignment);
     stackOffsetMap.emplace(paramSSA.SSAName,
-                           std::make_pair(stackTag::Value, currentOffset));
+                           std::make_pair(stackTag::StoredValue, currentOffset));
     currentOffset += resultLayout.size;
   }
   std::size_t maxPhiSize = 0;
-  for (const auto &[blockName, basicBlock] : node->basicBlocks) {
+  for (const auto &[blockName, basicBlock] : function->basicBlocks) {
     std::size_t currentPhiSize = 0;
     for (const auto &phi : basicBlock->phis) {
       auto layout = distributeLayout(*phi->type);
@@ -152,7 +187,7 @@ std::any FrameManager::visitFunctionModule(FunctionModule *node) {
   alignUp(4);
   phiStartOffset = currentOffset;
   currentOffset += maxPhiSize;
-  if (node->hasCall) {
+  if (function->hasCall) {
     alignUp(4);
     currentOffset += 4;
   } // slot for ra

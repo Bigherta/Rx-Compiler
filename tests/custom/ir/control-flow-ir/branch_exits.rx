@@ -1,0 +1,24 @@
+fn both_return(a: bool) -> i32 {
+    if a { return 11; } else { return 22; }
+}
+
+fn condition_return(a: bool) -> i32 {
+    if a { 33 } else if { return 44; false } { 55 } else { 66 }
+}
+
+fn unit_exit(flag: bool, n: &mut i32) {
+    if flag { *n = 11; return; } else { *n = 22; return (); }
+    *n = 99;
+}
+
+fn main() {
+    println_i32(both_return(false));
+    println_i32(both_return(true));
+    println_i32(condition_return(false));
+    println_i32(condition_return(true));
+    let mut n = 0;
+    unit_exit(false, &mut n);
+    println_i32(n);
+    unit_exit(true, &mut n);
+    println_i32(n);
+}

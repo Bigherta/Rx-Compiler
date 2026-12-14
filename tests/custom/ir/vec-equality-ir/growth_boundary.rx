@@ -1,0 +1,19 @@
+fn equal(a: &Vec<i32>, b: &Vec<i32>) -> i32 { (a == b) as i32 }
+
+fn main() {
+    let mut left = Vec::<i32>::new();
+    let mut right = Vec::<i32>::new();
+    println_i32(equal(&left, &right));
+    let mut i = 0;
+    while i < 128 {
+        left.push(i * 13 - 97);
+        right.push(i * 13 - 97);
+        i += 1;
+    }
+    left.push(1567);
+    println_i32(equal(&left, &right));
+    right.push(42);
+    println_i32(equal(&left, &right));
+    right[128] = 1567;
+    println_i32(equal(&left, &right));
+}

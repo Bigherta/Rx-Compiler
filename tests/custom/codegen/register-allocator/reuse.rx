@@ -1,0 +1,10 @@
+fn digits(a: i32, b: i32, c: i32, d: i32) -> i32 {
+    let high = a * 10 + b;
+    let low = c * 10 + d;
+    high * 100 + low
+}
+
+fn main() {
+    println_i32(digits(1, 9, 4, 7));
+    println_i32(digits(7, 4, 9, 1));
+}

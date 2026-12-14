@@ -1,0 +1,31 @@
+#[derive(Clone, Copy)]
+struct Pair { x: i32, y: i32 }
+
+fn bump(count: &mut i32) -> i32 {
+    *count += 1;
+    *count
+}
+
+fn repeat_zero(calls: &mut i32) {
+    let empty = [bump(calls); 0];
+}
+
+fn main() {
+    let mut calls = 0;
+    repeat_zero(&mut calls);
+    println_i32(calls);
+
+    let values = [bump(&mut calls); 4096];
+    let mut i = 0usize;
+    let mut sum = 0;
+    while i < 4096usize {
+        sum += values[i];
+        i += 1usize;
+    }
+    println_i32(calls);
+    println_i32(sum);
+
+    let mut pairs = [Pair { x: 7, y: 9 }; 3];
+    pairs[0].x = 42;
+    println_i32(pairs[0].x + pairs[2].x + pairs[2].y);
+}

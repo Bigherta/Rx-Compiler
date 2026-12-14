@@ -1,0 +1,24 @@
+fn signed_order(a: i32, b: i32) {
+    println_i32(if a < b { 1 } else { 0 });
+    println_i32(if a <= b { 1 } else { 0 });
+    println_i32(if a > b { 1 } else { 0 });
+    println_i32(if a >= b { 1 } else { 0 });
+}
+
+fn unsigned_order(a: u32, b: u32) {
+    println_i32(if a < b { 1 } else { 0 });
+    println_i32(if a <= b { 1 } else { 0 });
+    println_i32(if a > b { 1 } else { 0 });
+    println_i32(if a >= b { 1 } else { 0 });
+}
+
+fn main() {
+    let mut count = get_i32();
+    while count > 0 {
+        let a = get_i32();
+        let b = get_i32();
+        signed_order(a, b);
+        unsigned_order(a as u32, b as u32);
+        count -= 1;
+    }
+}

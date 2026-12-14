@@ -2,19 +2,40 @@
 
 #include "IRVisitor.hpp"
 
-// Default visits do nothing and do not traverse children. Selective passes
-// override only the nodes they need; IRVisitor remains the strict interface.
+// Walk functions, their blocks (in container order), and instructions by default.
+// All other visits are no-ops.
 class IRBaseVisitor : public IRVisitor {
 public:
-  std::any visitIRModules(IRModules *) override { return {}; }
+  std::any visitIRModules(IRModules *modules) override {
+    for (const auto &function : modules->functions) {
+      function->accept(this);
+    }
+    return {};
+  }
 
   std::any visitTypeModule(TypeModule *) override { return {}; }
 
   std::any visitStructModule(StructModule *) override { return {}; }
 
-  std::any visitFunctionModule(FunctionModule *) override { return {}; }
+  std::any visitFunctionModule(FunctionModule *function) override {
+    for (const auto &[name, block] : function->basicBlocks) {
+      block->accept(this);
+    }
+    return {};
+  }
 
-  std::any visitBasicBlock(BasicBlock *) override { return {}; }
+  std::any visitBasicBlock(BasicBlock *block) override {
+    for (const auto &phi : block->phis) {
+      phi->accept(this);
+    }
+    for (const auto &inst : block->insts) {
+      inst->accept(this);
+    }
+    if (block->terminator) {
+      block->terminator->accept(this);
+    }
+    return {};
+  }
 
   std::any visitOperand(Operand *) override { return {}; }
 

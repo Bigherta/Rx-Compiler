@@ -2,65 +2,20 @@
 
 #include "Assemble.hpp"
 #include "AssembleBaseVisitor.hpp"
+#include <array>
 #include <ostream>
+#include <utility>
 
 class AssemblePrinter : public AssembleBaseVisitor {
 private:
   void print(Register reg) {
-    switch (reg) {
-    case Register::sp: {
-      out << "sp";
-      return;
-    }
-    case Register::t0: {
-      out << "t0";
-      return;
-    }
-    case Register::t1: {
-      out << "t1";
-      return;
-    }
-    case Register::t2: {
-      out << "t2";
-      return;
-    }
-    case Register::a0: {
-      out << "a0";
-      return;
-    }
-    case Register::a1: {
-      out << "a1";
-      return;
-    }
-    case Register::a2: {
-      out << "a2";
-      return;
-    }
-    case Register::a3: {
-      out << "a3";
-      return;
-    }
-    case Register::a4: {
-      out << "a4";
-      return;
-    }
-    case Register::a5: {
-      out << "a5";
-      return;
-    }
-    case Register::a6: {
-      out << "a6";
-      return;
-    }
-    case Register::a7: {
-      out << "a7";
-      return;
-    }
-    case Register::ra: {
-      out << "ra";
-      return;
-    } break;
-    }
+    static constexpr std::array names{
+        "zero", "ra", "sp",  "gp",  "tp", "t0", "t1", "t2", // x0-x7
+        "s0",   "s1", "a0",  "a1",  "a2", "a3", "a4", "a5", // x8-x15
+        "a6",   "a7", "s2",  "s3",  "s4", "s5", "s6", "s7", // x16-x23
+        "s8",   "s9", "s10", "s11", "t3", "t4", "t5", "t6", // x24-x31
+    };
+    out << names.at(std::to_underlying(reg));
   }
 
   std::any printBinary(const char *opcode, const RV32IM_R_Inst *inst) {
@@ -80,6 +35,23 @@ private:
     out << ", ";
     print(inst->rs1);
     out << ", " << inst->imm << '\n';
+    return {};
+  }
+
+  std::any printImmediate(const char *opcode, Register rd, int imm) {
+    out << "  " << opcode << ' ';
+    print(rd);
+    out << ", " << imm << '\n';
+    return {};
+  }
+
+  std::any printOffset(const char *opcode, Register reg, int offset,
+                       Register base) {
+    out << "  " << opcode << ' ';
+    print(reg);
+    out << ", " << offset << '(';
+    print(base);
+    out << ")\n";
     return {};
   }
 
@@ -190,59 +162,66 @@ public:
     return printBinary("srai", inst);
   }
 
-  std::any visitRV32_IMLuiInst(RV32IM_LuiInst *) override { return {}; }
-  std::any visitRV32_IMAuipcInst(RV32IM_AuipcInst *) override { return {}; }
+  std::any visitRV32_IMLuiInst(RV32IM_LuiInst *inst) override {
+    return printImmediate("lui", inst->rd, inst->imm);
+  }
+  std::any visitRV32_IMAuipcInst(RV32IM_AuipcInst *inst) override {
+    return printImmediate("auipc", inst->rd, inst->imm);
+  }
 
-  std::any visitRV32_IMJalInst(RV32IM_JalInst *) override { return {}; }
-  std::any visitRV32_IMJalrInst(RV32IM_JalrInst *) override { return {}; }
+  std::any visitRV32_IMJalInst(RV32IM_JalInst *inst) override {
+    out << "  jal ";
+    print(inst->rd);
+    out << ", " << inst->label << '\n';
+    return {};
+  }
+  std::any visitRV32_IMJalrInst(RV32IM_JalrInst *inst) override {
+    return printOffset("jalr", inst->rd, inst->imm, inst->rs1);
+  }
 
-  std::any visitRV32_IMBeqInst(RV32IM_BeqInst *) override { return {}; }
-  std::any visitRV32_IMBneInst(RV32IM_BneInst *) override { return {}; }
+  std::any visitRV32_IMBeqInst(RV32IM_BeqInst *inst) override {
+    return printBranch("beq", inst);
+  }
+  std::any visitRV32_IMBneInst(RV32IM_BneInst *inst) override {
+    return printBranch("bne", inst);
+  }
   std::any visitRV32_IMBltInst(RV32IM_BltInst *inst) override {
     return printBranch("blt", inst);
   }
   std::any visitRV32_IMBgeInst(RV32IM_BgeInst *inst) override {
     return printBranch("bge", inst);
   }
-  std::any visitRV32_IMBltuInst(RV32IM_BltuInst *) override { return {}; }
-  std::any visitRV32_IMBgeuInst(RV32IM_BgeuInst *) override { return {}; }
+  std::any visitRV32_IMBltuInst(RV32IM_BltuInst *inst) override {
+    return printBranch("bltu", inst);
+  }
+  std::any visitRV32_IMBgeuInst(RV32IM_BgeuInst *inst) override {
+    return printBranch("bgeu", inst);
+  }
 
-  std::any visitRV32_IMLbInst(RV32IM_LbInst *) override { return {}; }
-  std::any visitRV32_IMLhInst(RV32IM_LhInst *) override { return {}; }
+  std::any visitRV32_IMLbInst(RV32IM_LbInst *inst) override {
+    return printOffset("lb", inst->rd, inst->imm, inst->rs1);
+  }
+  std::any visitRV32_IMLhInst(RV32IM_LhInst *inst) override {
+    return printOffset("lh", inst->rd, inst->imm, inst->rs1);
+  }
   std::any visitRV32_IMLwInst(RV32IM_LwInst *inst) override {
-    out << "  lw ";
-    print(inst->rd);
-    out << ", " << inst->imm << '(';
-    print(inst->rs1);
-    out << ")\n";
-    return {};
+    return printOffset("lw", inst->rd, inst->imm, inst->rs1);
   }
   std::any visitRV32_IMLbuInst(RV32IM_LbuInst *inst) override {
-    out << "  lbu ";
-    print(inst->rd);
-    out << ", " << inst->imm << '(';
-    print(inst->rs1);
-    out << ")\n";
-    return {};
+    return printOffset("lbu", inst->rd, inst->imm, inst->rs1);
   }
-  std::any visitRV32_IMLhuInst(RV32IM_LhuInst *) override { return {}; }
+  std::any visitRV32_IMLhuInst(RV32IM_LhuInst *inst) override {
+    return printOffset("lhu", inst->rd, inst->imm, inst->rs1);
+  }
 
   std::any visitRV32_IMSbInst(RV32IM_SbInst *inst) override {
-    out << "  sb ";
-    print(inst->rs2);
-    out << ", " << inst->imm << '(';
-    print(inst->rs1);
-    out << ")\n";
-    return {};
+    return printOffset("sb", inst->rs2, inst->imm, inst->rs1);
   }
-  std::any visitRV32_IMShInst(RV32IM_ShInst *) override { return {}; }
+  std::any visitRV32_IMShInst(RV32IM_ShInst *inst) override {
+    return printOffset("sh", inst->rs2, inst->imm, inst->rs1);
+  }
   std::any visitRV32_IMSwInst(RV32IM_SwInst *inst) override {
-    out << "  sw ";
-    print(inst->rs2);
-    out << ", " << inst->imm << '(';
-    print(inst->rs1);
-    out << ")\n";
-    return {};
+    return printOffset("sw", inst->rs2, inst->imm, inst->rs1);
   }
 
   std::any visitRV32_IMMulInst(RV32IM_MulInst *inst) override {
@@ -286,10 +265,7 @@ public:
     return {};
   }
   std::any visitRV32_IMLiInst(RV32IM_LiInst *inst) override {
-    out << "  li ";
-    print(inst->rd);
-    out << ", " << inst->imm << '\n';
-    return {};
+    return printImmediate("li", inst->rd, inst->imm);
   }
 
   std::any visitRV32_IMBeqzInst(RV32IM_BeqzInst *inst) override {

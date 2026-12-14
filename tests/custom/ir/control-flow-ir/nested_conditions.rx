@@ -1,0 +1,19 @@
+fn logic_branches(a: bool, b: bool, c: bool) -> i32 {
+    (if a { b && c } else { b || c }) as i32
+}
+
+fn nested_condition(a: bool, b: bool) -> i32 {
+    if if a { b } else { !b } { 31 } else { 47 }
+}
+
+fn main() {
+    let mut count = get_i32();
+    while count > 0 {
+        let a = get_i32() != 0;
+        let b = get_i32() != 0;
+        let c = get_i32() != 0;
+        println_i32(logic_branches(a, b, c));
+        println_i32(nested_condition(a, b));
+        count -= 1;
+    }
+}

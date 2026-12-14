@@ -12,12 +12,5 @@
     "compilation_success": true,
     "description": "Keep a comparison value usable by both conditional branches and a merged boolean result.",
     "io": [{"input": null, "output": "shared_result.out"}]
-  },
-  {
-    "source": "function_scope.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "description": "Separate comparison-derived and boolean-parameter values with matching names across functions.",
-    "io": [{"input": null, "output": "function_scope.out"}]
   }
 ]

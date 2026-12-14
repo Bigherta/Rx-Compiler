@@ -1,0 +1,16 @@
+fn update(slot: &mut i32, a: i32, b: i32, c: i32) -> i32 {
+    *slot += a;
+    b * c
+}
+
+fn preserve(saved: i32, arg: i32) -> i32 {
+    let mut slot = 10;
+    let live = saved - arg;
+    let result = update(&mut slot, arg, arg + 1, arg + 2);
+    saved * live + slot * result
+}
+
+fn main() {
+    println_i32(preserve(4, 2));
+    println_i32(preserve(-3, 5));
+}

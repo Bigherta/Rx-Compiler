@@ -31,9 +31,7 @@ class DCEOptimizer : public IRBaseVisitor {
 
 public:
   DCEOptimizer() : eliminator(this) {}
-  std::any visitIRModules(IRModules *) override;
   std::any visitFunctionModule(FunctionModule *) override;
-  std::any visitBasicBlock(BasicBlock *) override;
   std::any visitPhiInst(PhiInst *) override;
   std::any visitAllocaInst(AllocaInst *) override;
   std::any visitLoadInst(LoadInst *) override;

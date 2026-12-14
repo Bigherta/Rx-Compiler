@@ -1,5 +1,0 @@
-fn check(values: Vec<&mut i32>) {
-    let target: &mut i32 = { values[0] };
-}
-
-fn main() {}

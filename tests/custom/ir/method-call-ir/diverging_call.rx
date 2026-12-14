@@ -1,0 +1,19 @@
+struct Cell { value: i32 }
+
+impl Cell {
+    fn combine(&self, a: i32, b: i32) -> i32 { self.value + a + b }
+}
+
+fn receiver() -> i32 {
+    (Cell { value: { return 17; } }).combine(1, 2)
+}
+
+fn argument() -> i32 {
+    let cell = Cell { value: 7 };
+    cell.combine(2, { return 23; })
+}
+
+fn main() {
+    println_i32(receiver());
+    println_i32(argument());
+}

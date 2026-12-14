@@ -1,6 +1,6 @@
 # 自定义汇编后端测试
 
-用例采用 `tests/official/codegen` 的清单格式：`manifest.json` 为每份 `.rx`
+本目录有 **45 个用例**，采用 `tests/official/codegen` 的清单格式：`manifest.json` 为每份 `.rx`
 指定输入和预期输出，无输入时使用 `"input": null`。测试用本项目的后端生成
 RV32IM 汇编，在 REIMU 中运行，并逐字节比较标准输出。
 
@@ -30,21 +30,23 @@ make test FILTER=custom:codegen STAGE=codegen
 
 | 用例 | 覆盖重点 |
 | --- | --- |
-| `empty.rx` | 空函数、无值返回 |
-| `arithmetic.rx` | 加、减、乘、取负；常量和 SSA 操作数组合 |
 | `immediates.rx` | 加减立即数在 -2049、-2048、-2047、2047、2048、2049 附近的选择 |
 | `bitwise.rx` | AND、OR、XOR、按位取反及立即数边界 |
 | `division.rx` | 有符号、无符号除法和余数；负数、高位及最小有符号数 |
 | `shifts.rx` | 左移、算术右移、逻辑右移；移位量 0、1、31 和 33 |
 | `memory.rx` | 局部变量、指针值、引用返回及通过引用间接读写 |
 | `bool-memory.rx` | 布尔值的直接和间接字节读写；相邻整数哨兵 |
-| `calls.rx` | 零、一、二、八参数调用、a0–a7、嵌套调用、返回值和返回地址 |
+| `sdiv-power-of-two/` | 负数除以 2 的幂时向零取整、余数符号、掩码的立即数边界 |
 | `integer-comparison/` | 整数六种比较的 `0/1` 结果；有符号与无符号顺序、相等边界、最高位和比较立即数 |
-| `icmp-cond/` | 比较结果跨块使用、布尔条件及共享结果；替代 C++ 比较转换夹具的行为回归 |
-| `mem2reg/` | 替换链、分支隔离、循环 φ、布尔提升、地址逃逸及活跃性剪枝 |
-| `unconditional-jump/` | 嵌套循环与 `break` 产生的无条件跳转 |
-| `control-flow/` | 不含 `phi` 的条件分支、循环、`break` 和 `continue` |
-| `phi-scalar/` | 标量 `phi`：整数、布尔和地址；无条件边、条件短路边、多个前驱及单前驱 |
+| `icmp-cond/` | 比较结果跨块使用、与布尔常量比较时的条件反转、分支与合流共享结果 |
+| `branch-fusion/` | 同一组高位输入的有符号与无符号分支、跨块比较、独立及共享谓词 |
+| `cfg-cleanup/` | 短路副作用、不可达循环、结果相同但副作用不同的分支 |
+| [`mem2reg/`](mem2reg/README.md) | 循环 φ 的并行拷贝、布尔提升、地址逃逸及活跃性剪枝 |
+| `tail-recursion/` | 深层尾递归、参数交换与重置、无参递归、嵌套调用、递归返回后的写入和跨栈帧引用 |
+| `live-intervals/` | 丢弃返回值的调用仍须读取输入、未使用的尾递归参数、零长度数组合流 |
+| `register-allocator/` | 四个同时活跃的参数、第五个值先于或晚于参数失活或同时失活、跨调用保值和取址局部变量 |
+| `control-flow/` | 常量条件、无 `else` 的分支及提前返回 |
+| `phi-scalar/` | 多路 `if` 和 `break` 合流、单前驱、短路右侧 `return`、`break` 或 `continue` |
 | `gep/` | 动态索引嵌套数组和 Vec；按字节、字和整行寻址；字节写入不改变邻居 |
 | `insertvalue/` | 构造数组和结构体：嵌套值、引用、填充对齐及零大小字段 |
 | `extractvalue/` | 派生相等比较：提取标量、引用、嵌套和零大小数组，以及偏移 2047、2048 的子数组 |
@@ -52,6 +54,12 @@ make test FILTER=custom:codegen STAGE=codegen
 | `phi-aggregate/` | `if` 和带值 `break` 合并结构体、大数组及零大小数组 |
 | `large-frame/` | 不同数量的栈参数、空与非空聚合参数、边界字节及调用后仍存活的局部值 |
 
-只跑某一类用例时，可指定例如 `FILTER=custom:codegen:large-frame`。
-端到端用例检查 Rx 的可观察行为；具体指令、栈槽位置、同一合流块内多个 `phi`
-的并行复制等手写 IR 或汇编断言已随 C++ 单测移除。
+单独运行寄存器分配回归，或同时运行三组后端用例的 IR 和汇编测试：
+
+```sh
+make test FILTER=custom:codegen:register-allocator STAGE=codegen
+make test FILTER=custom:codegen:tail-recursion,custom:codegen:live-intervals,custom:codegen:register-allocator
+```
+
+这些用例通过 Rx 程序的输出验证行为，不直接断言 CFG 结构、活跃区间端点、
+具体寄存器与溢出对象，也不逐条检查汇编打印格式。

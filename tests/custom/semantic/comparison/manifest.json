@@ -1,0 +1,32 @@
+[
+  {
+    "source": "acc-comparisons.rx",
+    "stage": "semantic",
+    "compilation_success": true,
+    "description": "Scalar and reference ordering, PartialEq-only aggregates, and bool results."
+  },
+  {
+    "source": "rej-ordering-inner-adjustment.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "Ordering cannot rewrite inner reference mutability."
+  },
+  {
+    "source": "rej-ordering-aggregate.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "PartialEq and Eq do not enable struct ordering."
+  },
+  {
+    "source": "rej-ordering-box.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "Ordering cannot automatically dereference Box, even behind references."
+  },
+  {
+    "source": "rej-check-both-operands.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "A diverging left operand does not suppress right operand type checking."
+  }
+]

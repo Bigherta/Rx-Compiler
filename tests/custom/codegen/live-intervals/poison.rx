@@ -1,0 +1,18 @@
+#[derive(PartialEq, Eq)]
+struct Item {
+    value: i32,
+    padding: [i32; 0],
+}
+
+fn matches(flag: bool, empty: [i32; 0], x: i32) -> bool {
+    let padding: [i32; 0] = if flag { [] } else { empty };
+    let item = Item { value: x, padding: padding };
+    let expected = Item { value: 42, padding: empty };
+    item == expected
+}
+
+fn main() {
+    println_i32(matches(true, [], 42) as i32);
+    println_i32(matches(false, [], 42) as i32);
+    println_i32(matches(true, [], 41) as i32);
+}

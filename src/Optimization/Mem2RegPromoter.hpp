@@ -18,24 +18,6 @@ public:
       std::unordered_map<std::string, Operand> &replacements)
       : replacements(replacements) {}
 
-  std::any visitFunctionModule(FunctionModule *function) override {
-    for (auto &[name, block] : function->basicBlocks) {
-      block->accept(this);
-    }
-    return {};
-  }
-
-  std::any visitBasicBlock(BasicBlock *block) override {
-    for (auto &phi : block->phis) {
-      phi->accept(this);
-    }
-    for (auto &inst : block->insts) {
-      inst->accept(this);
-    }
-    block->terminator->accept(this);
-    return {};
-  }
-
   std::any visitOperand(Operand *operand) override {
     ReplacementOptimizer::resolveReplacement(*operand, replacements);
     return {};
@@ -278,7 +260,6 @@ class SlotChecker : public IRBaseVisitor {
 public:
   SlotChecker(std::unordered_map<std::string, MemorySlot> &slots)
       : slotMap(slots) {}
-  std::any visitFunctionModule(FunctionModule *) override;
   std::any visitBasicBlock(BasicBlock *) override;
   std::any visitPhiInst(PhiInst *) override;
   std::any visitLoadInst(LoadInst *) override;

@@ -1,0 +1,32 @@
+[
+  {
+    "source": "acc-local-shadowing.rx",
+    "stage": "semantic",
+    "compilation_success": true,
+    "description": "Local bindings and parameters retain precedence over builtin function names."
+  },
+  {
+    "source": "rej-shadowed-call.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "A non-callable local binding hides the builtin instead of falling back to it."
+  },
+  {
+    "source": "rej-reserved-function.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "Builtin function names remain reserved for top-level function declarations."
+  },
+  {
+    "source": "rej-reserved-constant.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "Builtin function names remain reserved for top-level constants."
+  },
+  {
+    "source": "rej-internal-clone-name.rx",
+    "stage": "semantic",
+    "compilation_success": false,
+    "description": "Populating builtinFunctions with a clone signature does not expose its internal key as a source-level name."
+  }
+]

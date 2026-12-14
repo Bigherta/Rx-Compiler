@@ -1,0 +1,33 @@
+fn shl_i32(a: i32, b: i32) -> i32 { a << b }
+fn shr_i32(a: i32, b: i32) -> i32 { a >> b }
+fn shr_u32(a: u32, b: u32) -> u32 { a >> b }
+fn add_i32(a: i32, b: i32) -> i32 { a + b }
+fn mul_i32(a: i32, b: i32) -> i32 { a * b }
+fn div_i32(a: i32, b: i32) -> i32 { a / b }
+fn rem_i32(a: i32, b: i32) -> i32 { a % b }
+fn div_u32(a: u32, b: u32) -> u32 { a / b }
+fn rem_u32(a: u32, b: u32) -> u32 { a % b }
+
+fn main() {
+    let mut count = get_i32();
+    while count > 0 {
+        let a = get_i32();
+        let b = get_i32();
+        let x = a as u32;
+        let y = b as u32;
+        println_i32(shl_i32(a, b));
+        println_i32(shr_i32(a, b));
+        println_i32(shr_u32(x, y) as i32);
+        println_i32(add_i32(a, b));
+        println_i32(mul_i32(a, b));
+        if b != 0 {
+            if a != -2147483648 || b != -1 {
+                println_i32(div_i32(a, b));
+                println_i32(rem_i32(a, b));
+            }
+            println_i32(div_u32(x, y) as i32);
+            println_i32(rem_u32(x, y) as i32);
+        }
+        count -= 1;
+    }
+}

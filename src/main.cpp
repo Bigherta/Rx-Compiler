@@ -6,6 +6,7 @@
 #include "Optimization/DCEOptimizer.hpp"
 #include "Optimization/Mem2RegPromoter.hpp"
 #include "Optimization/ReplacementOptimizer.hpp"
+#include "Optimization/TailRecursionEliminator.hpp"
 #include "RxLexer.h"
 #include "RxParser.h"
 #include "SemanticAnalyzer.hpp"
@@ -167,6 +168,10 @@ int main(int argc, char **argv) {
 
   DCEOptimizer dceOptimizer;
   dceOptimizer.visitIRModules(&modules);
+
+  for (auto &function : modules.functions) {
+    TailRecursionEliminator tre(*function);
+  }
 
   if (emitIR) {
     IRPrinter printer(outputFile);

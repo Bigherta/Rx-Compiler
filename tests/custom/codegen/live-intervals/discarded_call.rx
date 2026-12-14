@@ -1,0 +1,6 @@
+fn main() {
+    let x = get_i32() + 2;
+    get_i32();
+    println_i32(x);
+    println_i32(get_i32());
+}

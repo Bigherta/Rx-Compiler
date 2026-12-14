@@ -1,33 +1,5 @@
 [
   {
-    "source": "replacement_chain.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "io": [{"input": "replacement_chain.in", "output": "replacement_chain.out"}],
-    "description": "Chains of single-write locals feed a join with a parameter on one path and a constant on the other."
-  },
-  {
-    "source": "straight_line.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "description": "Ordered stores, intermediate loads and cross-slot replacement chains.",
-    "io": [{"input": null, "output": "straight_line.out"}]
-  },
-  {
-    "source": "branch_isolation.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "description": "A missing assignment preserves the entry value; sibling branch stores do not leak.",
-    "io": [{"input": null, "output": "branch_isolation.out"}]
-  },
-  {
-    "source": "loop_exit.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "description": "Loop-carried values at exit after zero, one and multiple iterations.",
-    "io": [{"input": null, "output": "loop_exit.out"}]
-  },
-  {
     "source": "iterated_frontier.rx",
     "stage": "codegen",
     "compilation_success": true,

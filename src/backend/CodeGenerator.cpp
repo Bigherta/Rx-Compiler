@@ -9,13 +9,6 @@
 #include <utility>
 #include <variant>
 
-std::any CodeGenerator::visitIRModules(IRModules *modules) {
-  for (const auto &module : modules->functions) {
-    module->accept(this);
-  }
-  return {};
-}
-
 std::any CodeGenerator::visitFunctionModule(FunctionModule *module) {
   if (module->state != functionState::Defined) {
     return {};
@@ -42,38 +35,38 @@ std::any CodeGenerator::visitFunctionModule(FunctionModule *module) {
   }
   for (auto i = 0; i < module->paramTypes.size(); ++i) {
     const auto &type = *module->paramTypes[i].first;
-    const auto offset = emitOperandOffset(module->paramTypes[i].second);
+    const auto &param = module->paramTypes[i].second;
     switch (i) {
     case 0: {
-      receiveParameter(currentFunction->insts, type, Register::a0, offset);
+      receiveParameter(currentFunction->insts, type, Register::a0, param);
       break;
     }
     case 1: {
-      receiveParameter(currentFunction->insts, type, Register::a1, offset);
+      receiveParameter(currentFunction->insts, type, Register::a1, param);
       break;
     }
     case 2: {
-      receiveParameter(currentFunction->insts, type, Register::a2, offset);
+      receiveParameter(currentFunction->insts, type, Register::a2, param);
       break;
     }
     case 3: {
-      receiveParameter(currentFunction->insts, type, Register::a3, offset);
+      receiveParameter(currentFunction->insts, type, Register::a3, param);
       break;
     }
     case 4: {
-      receiveParameter(currentFunction->insts, type, Register::a4, offset);
+      receiveParameter(currentFunction->insts, type, Register::a4, param);
       break;
     }
     case 5: {
-      receiveParameter(currentFunction->insts, type, Register::a5, offset);
+      receiveParameter(currentFunction->insts, type, Register::a5, param);
       break;
     }
     case 6: {
-      receiveParameter(currentFunction->insts, type, Register::a6, offset);
+      receiveParameter(currentFunction->insts, type, Register::a6, param);
       break;
     }
     case 7: {
-      receiveParameter(currentFunction->insts, type, Register::a7, offset);
+      receiveParameter(currentFunction->insts, type, Register::a7, param);
       break;
     }
     default: {
@@ -81,7 +74,7 @@ std::any CodeGenerator::visitFunctionModule(FunctionModule *module) {
         loadWithOffset(currentFunction->insts,
                        manager.frameSize + ((i - 8) << 2), Register::t1,
                        Register::sp);
-        receiveParameter(currentFunction->insts, type, Register::t1, offset);
+        receiveParameter(currentFunction->insts, type, Register::t1, param);
       }
       break;
     }
@@ -119,75 +112,152 @@ std::any CodeGenerator::visitBasicBlock(BasicBlock *block) {
 }
 
 std::any CodeGenerator::visitLoadInst(LoadInst *inst) {
-  const auto &[ptrTag, ptrOffset] =
-      manager.stackOffsetMap.at(inst->ptrSSA.SSAName);
-  const auto valueOffset = emitOperandOffset(inst->resultSSA);
-  switch (ptrTag) {
-  case stackTag::Addr: {
-    if (inst->loadType->kind == llvmTypeKind::I32 ||
-        inst->loadType->kind == llvmTypeKind::Ptr) {
-      loadWithOffset(currentBlock->insts, ptrOffset, Register::t0,
-                     Register::sp);
-      storeWithOffset(currentBlock->insts, valueOffset, Register::sp,
-                      Register::t0);
-    } else if (inst->loadType->kind == llvmTypeKind::I8) {
-      loadWithOffset(currentBlock->insts, ptrOffset, Register::t0, Register::sp,
-                     1);
-      storeWithOffset(currentBlock->insts, valueOffset, Register::sp,
-                      Register::t0);
-    } else {
-      auto size = getSizeOf(*inst->loadType);
-      auto alignment = getAlignmentOf(*inst->loadType);
-      for (auto cursor = 0; cursor < size; cursor += alignment) {
-        loadWithOffset(currentBlock->insts, ptrOffset + cursor, Register::t0,
-                       Register::sp, alignment);
-        storeWithOffset(currentBlock->insts, valueOffset + cursor, Register::sp,
-                        Register::t0, alignment);
+  if (manager.stackOffsetMap.contains(inst->ptrSSA.SSAName)) {
+    const auto &[ptrTag, ptrOffset] =
+        manager.stackOffsetMap.at(inst->ptrSSA.SSAName);
+    switch (ptrTag) {
+    case stackTag::StackAddr: {
+      if (inst->loadType->kind == llvmTypeKind::I32 ||
+          inst->loadType->kind == llvmTypeKind::Ptr) {
+        loadWithOffset(currentBlock->insts, ptrOffset, Register::t0,
+                       Register::sp);
+        storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
+      } else if (inst->loadType->kind == llvmTypeKind::I8) {
+        loadWithOffset(currentBlock->insts, ptrOffset, Register::t0,
+                       Register::sp, 1);
+        storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
+      } else {
+        auto size = getSizeOf(*inst->loadType);
+        auto alignment = getAlignmentOf(*inst->loadType);
+        const auto valueOffset = emitOperandOffset(inst->resultSSA);
+        for (auto cursor = 0; cursor < size; cursor += alignment) {
+          loadWithOffset(currentBlock->insts, ptrOffset + cursor, Register::t0,
+                         Register::sp, alignment);
+          storeWithOffset(currentBlock->insts, valueOffset + cursor,
+                          Register::sp, Register::t0, alignment);
+        }
       }
+      break;
     }
-    break;
-  }
-  case stackTag::Value: {
-    loadWithOffset(currentBlock->insts, ptrOffset, Register::t1, Register::sp);
+    case stackTag::StoredValue: {
+      loadWithOffset(currentBlock->insts, ptrOffset, Register::t1,
+                     Register::sp);
+      if (inst->loadType->kind == llvmTypeKind::I32 ||
+          inst->loadType->kind == llvmTypeKind::Ptr) {
+        loadWithOffset(currentBlock->insts, 0, Register::t0, Register::t1);
+        storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
+      } else if (inst->loadType->kind == llvmTypeKind::I8) {
+        loadWithOffset(currentBlock->insts, 0, Register::t0, Register::t1, 1);
+        storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
+      } else {
+        auto size = getSizeOf(*inst->loadType);
+        auto alignment = getAlignmentOf(*inst->loadType);
+        const auto valueOffset = emitOperandOffset(inst->resultSSA);
+        for (auto cursor = 0; cursor < size; cursor += alignment) {
+          loadWithOffset(currentBlock->insts, cursor, Register::t0,
+                         Register::t1, alignment);
+          storeWithOffset(currentBlock->insts, valueOffset + cursor,
+                          Register::sp, Register::t0, alignment);
+        }
+      }
+      break;
+    }
+    default:
+      std::unreachable();
+    }
+  } else {
+    auto &addrRegister = manager.registerMap.at(inst->ptrSSA.SSAName);
     if (inst->loadType->kind == llvmTypeKind::I32 ||
         inst->loadType->kind == llvmTypeKind::Ptr) {
-      loadWithOffset(currentBlock->insts, 0, Register::t0, Register::t1);
-      storeWithOffset(currentBlock->insts, valueOffset, Register::sp,
-                      Register::t0);
+      loadWithOffset(currentBlock->insts, 0, Register::t0, addrRegister);
+      storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
     } else if (inst->loadType->kind == llvmTypeKind::I8) {
-      loadWithOffset(currentBlock->insts, 0, Register::t0, Register::t1, 1);
-      storeWithOffset(currentBlock->insts, valueOffset, Register::sp,
-                      Register::t0);
+      loadWithOffset(currentBlock->insts, 0, Register::t0, addrRegister, 1);
+      storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
     } else {
       auto size = getSizeOf(*inst->loadType);
       auto alignment = getAlignmentOf(*inst->loadType);
+      const auto valueOffset = emitOperandOffset(inst->resultSSA);
       for (auto cursor = 0; cursor < size; cursor += alignment) {
-        loadWithOffset(currentBlock->insts, cursor, Register::t0, Register::t1,
+        loadWithOffset(currentBlock->insts, cursor, Register::t0, addrRegister,
                        alignment);
         storeWithOffset(currentBlock->insts, valueOffset + cursor, Register::sp,
                         Register::t0, alignment);
       }
     }
-    break;
-  }
-  default:
-    std::unreachable();
   }
   return {};
 }
 
 std::any CodeGenerator::visitStoreInst(StoreInst *inst) {
-  const auto &[tag, offset] = manager.stackOffsetMap.at(inst->ptrSSA.SSAName);
-  switch (tag) {
-  case stackTag::Addr: {
+  if (manager.stackOffsetMap.contains(inst->ptrSSA.SSAName)) {
+    const auto &[tag, offset] = manager.stackOffsetMap.at(inst->ptrSSA.SSAName);
+    switch (tag) {
+    case stackTag::StackAddr: {
+      if (inst->storeType->kind == llvmTypeKind::I32 ||
+          inst->storeType->kind == llvmTypeKind::Ptr) {
+        loadOperand(Register::t0, inst->storeValue);
+        storeWithOffset(currentBlock->insts, offset, Register::sp,
+                        Register::t0);
+      } else if (inst->storeType->kind == llvmTypeKind::I8) {
+        loadOperand(Register::t0, inst->storeValue);
+        storeWithOffset(currentBlock->insts, offset, Register::sp, Register::t0,
+                        1);
+      } else {
+        auto size = getSizeOf(*inst->storeType);
+        if (size > 0) {
+          auto alignment = getAlignmentOf(*inst->storeType);
+          const auto &sourceSSA =
+              std::get<Operand::SSA>(inst->storeValue.operand);
+          const auto sourceOffset = emitOperandOffset(sourceSSA);
+          for (auto cursor = 0; cursor < size; cursor += alignment) {
+            loadWithOffset(currentBlock->insts, sourceOffset + cursor,
+                           Register::t0, Register::sp, alignment);
+            storeWithOffset(currentBlock->insts, offset + cursor, Register::sp,
+                            Register::t0, alignment);
+          }
+        }
+      }
+      break;
+    }
+    case stackTag::StoredValue: {
+      loadWithOffset(currentBlock->insts, offset, Register::t1, Register::sp);
+      if (inst->storeType->kind == llvmTypeKind::I32 ||
+          inst->storeType->kind == llvmTypeKind::Ptr) {
+        loadOperand(Register::t0, inst->storeValue);
+        storeWithOffset(currentBlock->insts, 0, Register::t1, Register::t0);
+      } else if (inst->storeType->kind == llvmTypeKind::I8) {
+        loadOperand(Register::t0, inst->storeValue);
+        storeWithOffset(currentBlock->insts, 0, Register::t1, Register::t0, 1);
+      } else {
+        auto size = getSizeOf(*inst->storeType);
+        if (size > 0) {
+          auto alignment = getAlignmentOf(*inst->storeType);
+          const auto &sourceSSA =
+              std::get<Operand::SSA>(inst->storeValue.operand);
+          const auto sourceOffset = emitOperandOffset(sourceSSA);
+          for (auto cursor = 0; cursor < size; cursor += alignment) {
+            loadWithOffset(currentBlock->insts, sourceOffset + cursor,
+                           Register::t0, Register::sp, alignment);
+            storeWithOffset(currentBlock->insts, cursor, Register::t1,
+                            Register::t0, alignment);
+          }
+        }
+      }
+      break;
+    }
+    default:
+      std::unreachable();
+    }
+  } else {
+    auto &addrRegister = manager.registerMap.at(inst->ptrSSA.SSAName);
     if (inst->storeType->kind == llvmTypeKind::I32 ||
         inst->storeType->kind == llvmTypeKind::Ptr) {
       loadOperand(Register::t0, inst->storeValue);
-      storeWithOffset(currentBlock->insts, offset, Register::sp, Register::t0);
+      storeWithOffset(currentBlock->insts, 0, addrRegister, Register::t0);
     } else if (inst->storeType->kind == llvmTypeKind::I8) {
       loadOperand(Register::t0, inst->storeValue);
-      storeWithOffset(currentBlock->insts, offset, Register::sp, Register::t0,
-                      1);
+      storeWithOffset(currentBlock->insts, 0, addrRegister, Register::t0, 1);
     } else {
       auto size = getSizeOf(*inst->storeType);
       if (size > 0) {
@@ -198,41 +268,11 @@ std::any CodeGenerator::visitStoreInst(StoreInst *inst) {
         for (auto cursor = 0; cursor < size; cursor += alignment) {
           loadWithOffset(currentBlock->insts, sourceOffset + cursor,
                          Register::t0, Register::sp, alignment);
-          storeWithOffset(currentBlock->insts, offset + cursor, Register::sp,
+          storeWithOffset(currentBlock->insts, cursor, addrRegister,
                           Register::t0, alignment);
         }
       }
     }
-    break;
-  }
-  case stackTag::Value: {
-    loadWithOffset(currentBlock->insts, offset, Register::t1, Register::sp);
-    if (inst->storeType->kind == llvmTypeKind::I32 ||
-        inst->storeType->kind == llvmTypeKind::Ptr) {
-      loadOperand(Register::t0, inst->storeValue);
-      storeWithOffset(currentBlock->insts, 0, Register::t1, Register::t0);
-    } else if (inst->storeType->kind == llvmTypeKind::I8) {
-      loadOperand(Register::t0, inst->storeValue);
-      storeWithOffset(currentBlock->insts, 0, Register::t1, Register::t0, 1);
-    } else {
-      auto size = getSizeOf(*inst->storeType);
-      if (size > 0) {
-        auto alignment = getAlignmentOf(*inst->storeType);
-        const auto &sourceSSA =
-            std::get<Operand::SSA>(inst->storeValue.operand);
-        const auto sourceOffset = emitOperandOffset(sourceSSA);
-        for (auto cursor = 0; cursor < size; cursor += alignment) {
-          loadWithOffset(currentBlock->insts, sourceOffset + cursor,
-                         Register::t0, Register::sp, alignment);
-          storeWithOffset(currentBlock->insts, cursor, Register::t1,
-                          Register::t0, alignment);
-        }
-      }
-    }
-    break;
-  }
-  default:
-    std::unreachable();
   }
   return {};
 }
@@ -701,8 +741,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
   }
     std::unreachable();
   }
-  storeWithOffset(currentBlock->insts, emitOperandOffset(inst->resultPtr),
-                  Register::sp, Register::t0);
+  storeResult(currentBlock->insts, inst->resultPtr, Register::t0);
   return {};
 }
 
@@ -836,15 +875,13 @@ std::any CodeGenerator::visitICmpInst(ICmpInst *inst) {
   }
     std::unreachable();
   }
-  storeWithOffset(currentBlock->insts, emitOperandOffset(inst->resultPtr),
-                  Register::sp, Register::t0);
+  storeResult(currentBlock->insts, inst->resultPtr, Register::t0);
   return {};
 }
 
 std::any CodeGenerator::visitCastInst(CastInst *inst) {
   loadOperand(Register::t0, inst->castObj);
-  storeWithOffset(currentBlock->insts, emitOperandOffset(inst->resultPtr),
-                  Register::sp, Register::t0);
+  storeResult(currentBlock->insts, inst->resultPtr, Register::t0);
   return {};
 }
 
@@ -944,7 +981,7 @@ std::any CodeGenerator::visitCallInst(CallInst *inst) {
       std::make_unique<RV32IM_CallInst>(inst->calleeName));
   if (inst->resultPtr) {
     receiveParameter(currentBlock->insts, *inst->resultType, Register::a0,
-                     emitOperandOffset(*inst->resultPtr));
+                     *inst->resultPtr);
   }
   return {};
 }
@@ -985,8 +1022,7 @@ std::any CodeGenerator::visitGEPInst(GEPInst *inst) {
       }
     }
   }
-  storeWithOffset(currentBlock->insts, emitOperandOffset(inst->resultPtr),
-                  Register::sp, Register::t0);
+  storeResult(currentBlock->insts, inst->resultPtr, Register::t0);
   return {};
 }
 
@@ -1051,21 +1087,20 @@ std::any CodeGenerator::visitInsertvalueInst(InsertvalueInst *inst) {
 std::any CodeGenerator::visitExtractvalueInst(ExtractvalueInst *inst) {
   auto extractValue = [&](const TypeModule &extractType,
                           std::size_t extractFromOffset,
-                          std::size_t extractToOffset) {
+                          const auto &resultSSA) {
     if (extractType.kind == llvmTypeKind::I32 ||
         extractType.kind == llvmTypeKind::Ptr) {
       loadWithOffset(currentBlock->insts, extractFromOffset, Register::t0,
                      Register::sp);
-      storeWithOffset(currentBlock->insts, extractToOffset, Register::sp,
-                      Register::t0);
+      storeResult(currentBlock->insts, resultSSA, Register::t0);
     } else if (extractType.kind == llvmTypeKind::I8) {
       loadWithOffset(currentBlock->insts, extractFromOffset, Register::t0,
                      Register::sp, 1);
-      storeWithOffset(currentBlock->insts, extractToOffset, Register::sp,
-                      Register::t0);
+      storeResult(currentBlock->insts, resultSSA, Register::t0);
     } else {
       if (auto sizeOfElement = getSizeOf(extractType); sizeOfElement > 0) {
         auto alignment = getAlignmentOf(extractType);
+        auto extractToOffset = emitOperandOffset(resultSSA);
         for (auto cursor = 0; cursor < sizeOfElement; cursor += alignment) {
           loadWithOffset(currentBlock->insts, extractFromOffset + cursor,
                          Register::t0, Register::sp, alignment);
@@ -1078,17 +1113,16 @@ std::any CodeGenerator::visitExtractvalueInst(ExtractvalueInst *inst) {
   auto sourceOffset = emitOperandOffset(inst->aggregateValue);
   if (inst->indexOfElements.size() == 1) {
     auto index = inst->indexOfElements.front();
-    auto extractToOffset = emitOperandOffset(inst->resultPtr);
     if (inst->aggregateType->kind == llvmTypeKind::Array) {
       auto &innerType = *inst->aggregateType->innerType;
       auto sizeOfElement = getSizeOf(innerType);
       auto extractFromOffset = sourceOffset + sizeOfElement * index;
-      extractValue(*inst->extractType, extractFromOffset, extractToOffset);
+      extractValue(*inst->extractType, extractFromOffset, inst->resultPtr);
     } else if (inst->aggregateType->kind == llvmTypeKind::Struct) {
       auto extractFromOffset =
           sourceOffset +
           (*getLayoutOf(*inst->aggregateType).fieldOffset)[index];
-      extractValue(*inst->extractType, extractFromOffset, extractToOffset);
+      extractValue(*inst->extractType, extractFromOffset, inst->resultPtr);
     }
   } else {
     std::unreachable();

@@ -1,0 +1,38 @@
+fn loop_in_condition(limit: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut checks: i32 = 0;
+    while {
+        let mut j: i32 = 0;
+        while j < 2 { j += 1; }
+        checks += j;
+        i < limit
+    } { i += 1; }
+    checks * 1000 + i
+}
+
+fn inner_condition_return(limit: i32) -> i32 {
+    while 0 < limit { while { return 17; false } {} }
+    55
+}
+
+fn continue_rechecks(limit: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut checks: i32 = 0;
+    while { checks += 1; i < limit } {
+        i += 1;
+        continue;
+        i += 100;
+    }
+    checks * 1000 + i
+}
+
+fn main() {
+    let mut count = get_i32();
+    while count > 0 {
+        let n = get_i32();
+        println_i32(loop_in_condition(n));
+        println_i32(inner_condition_return(n));
+        println_i32(continue_rechecks(n));
+        count -= 1;
+    }
+}

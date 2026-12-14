@@ -1,0 +1,46 @@
+[
+  {
+    "source": "many_merges.rx",
+    "stage": "ir",
+    "compilation_success": true,
+    "io": [
+      {
+        "input": "many_merges.in",
+        "output": "many_merges.out"
+      }
+    ]
+  },
+  {
+    "source": "deep_rhs.rx",
+    "stage": "ir",
+    "compilation_success": true,
+    "io": [
+      {
+        "input": "deep_rhs.in",
+        "output": "deep_rhs.out"
+      }
+    ]
+  },
+  {
+    "source": "deep_value_nesting.rx",
+    "stage": "ir",
+    "compilation_success": true,
+    "io": [
+      {
+        "input": "deep_value_nesting.in",
+        "output": "deep_value_nesting.out"
+      }
+    ]
+  },
+  {
+    "source": "many_value_loops.rx",
+    "stage": "ir",
+    "compilation_success": true,
+    "io": [
+      {
+        "input": "many_value_loops.in",
+        "output": "many_value_loops.out"
+      }
+    ]
+  }
+]

@@ -1,0 +1,27 @@
+fn branch(x: i32) -> i32 {
+    if x < 0 { -73 } else if x == 0 { 2048 } else { x + 50 }
+}
+
+fn breaks(x: i32) -> i32 {
+    loop {
+        if x < 0 { break -73; }
+        if x == 0 { break 2048; }
+        break x + 50;
+    }
+}
+
+fn single(x: i32) -> i32 {
+    let value = if x < 0 { return -700; } else { x + 31 };
+    value
+}
+
+fn main() {
+    let mut count = get_i32();
+    while count > 0 {
+        let x = get_i32();
+        println_i32(branch(x));
+        println_i32(breaks(x));
+        println_i32(single(x));
+        count -= 1;
+    }
+}

@@ -1,0 +1,35 @@
+fn combine(a: i32, b: i32, c: i32) -> i32 { a * 100 + b * 10 + c }
+
+fn assignment() -> i32 {
+    let mut n = 0;
+    *{ return 31; &mut n } = { return 32; 0 };
+    99
+}
+
+fn compound(exit_rhs: bool) -> i32 {
+    let mut n = 0;
+    *{ return 33; &mut n } += { if exit_rhs { return 41; } 1 };
+    99
+}
+
+fn left() -> i32 { ({ return 34; 0 }) + ({ return 35; 0 }) }
+fn right() -> i32 { 1 + ({ return 36; 0 }) }
+fn argument() -> i32 { combine(1, { return 37; 0 }, { return 38; 0 }) }
+fn comparison() -> i32 { (1 == ({ return 39; 0 })) as i32 }
+
+fn aggregate() -> i32 {
+    let a = [3, 5];
+    let same = ({ return 40; a }) == a;
+    same as i32
+}
+
+fn main() {
+    println_i32(assignment());
+    println_i32(compound(false));
+    println_i32(compound(true));
+    println_i32(left());
+    println_i32(right());
+    println_i32(argument());
+    println_i32(comparison());
+    println_i32(aggregate());
+}

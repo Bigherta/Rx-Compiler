@@ -1,0 +1,22 @@
+fn make(log: &mut i32) -> [i32; 2] {
+    *log = *log * 10 + 1;
+    [4, 9]
+}
+
+fn next(log: &mut i32) -> usize {
+    *log = *log * 10 + 2;
+    1
+}
+
+fn main() {
+    let mut log = 0;
+    let value = make(&mut log)[next(&mut log)];
+    println_i32(log);
+    println_i32(value);
+
+    let mut array = [10, 20];
+    println_i32(array[{ array[1] = 31; 1 }]);
+    let element = &mut [1, 2][1];
+    *element += 7;
+    println_i32(*element);
+}

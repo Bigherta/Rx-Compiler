@@ -1,0 +1,24 @@
+fn nested() -> i32 { loop { break { break 7; 99 }; } }
+
+fn partial(flag: bool) -> i32 {
+    loop { break if flag { break 11; } else { 22 }; }
+}
+
+fn retry(limit: i32) -> i32 {
+    let mut n = 0;
+    loop {
+        n += 1;
+        break { if n < limit { continue; } n };
+    }
+}
+
+// Compile the no-exit case without calling it.
+fn no_exit() -> i32 { loop { continue; } }
+
+fn main() {
+    println_i32(nested());
+    println_i32(partial(false));
+    println_i32(partial(true));
+    println_i32(retry(0));
+    println_i32(retry(100));
+}

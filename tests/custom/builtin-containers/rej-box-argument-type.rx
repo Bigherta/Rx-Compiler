@@ -1,3 +1,0 @@
-fn main() {
-    let value = Box::<i32>::new(true);
-}

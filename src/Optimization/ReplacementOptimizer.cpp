@@ -6,13 +6,6 @@
 #include <memory>
 #include <variant>
 
-std::any ReplacementOptimizer::visitIRModules(IRModules *modules) {
-  for (auto &function : modules->functions) {
-    function->accept(this);
-  }
-  return {};
-}
-
 std::any ReplacementOptimizer::visitFunctionModule(FunctionModule *module) {
   auto originSize = replaceMap.size();
   for (auto &[blockName, basicBlock] : module->basicBlocks) {
@@ -29,9 +22,8 @@ std::any ReplacementOptimizer::visitFunctionModule(FunctionModule *module) {
   do {
     originSize = replaceMap.size();
     stateChanged.reset();
-    for (auto &[blockName, basicBlock] : module->basicBlocks) {
-      basicBlock->accept(this);
-    }
+    IRBaseVisitor::visitFunctionModule(module);
+    // Visit phis only after processing non-phi instructions in every block.
     for (auto &[blockName, basicBlock] : module->basicBlocks) {
       for (auto &phi : basicBlock->phis) {
         phi->accept(this);

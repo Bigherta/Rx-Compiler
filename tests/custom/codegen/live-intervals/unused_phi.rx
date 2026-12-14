@@ -1,0 +1,9 @@
+fn sum(n: i32, _unused: i32, acc: i32) -> i32 {
+    if n == 0 { return acc; }
+    sum(n - 1, 7, acc + n)
+}
+
+fn main() {
+    println_i32(sum(0, 123, 4));
+    println_i32(sum(5, 123, 4));
+}

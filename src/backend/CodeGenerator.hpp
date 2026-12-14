@@ -26,7 +26,6 @@ private:
 public:
   CodeGenerator(IRModules &modules, Assemble &assemble)
       : modules(&modules), assemble(&assemble), manager(modules) {}
-  std::any visitIRModules(IRModules *node) override;
   std::any visitFunctionModule(FunctionModule *node) override;
   std::any visitBasicBlock(BasicBlock *node) override;
   std::any visitLoadInst(LoadInst *node) override;
@@ -60,19 +59,27 @@ private:
   void loadOperand(Register rd, const Operand &operand) {
     if (std::holds_alternative<Operand::SSA>(operand.operand)) {
       const auto &name = std::get<Operand::SSA>(operand.operand).SSAName;
-      const auto &[tag, offset] = manager.stackOffsetMap.at(name);
-      if (tag == stackTag::Addr) {
-        if (offset <= 2047) {
-          currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddiInst>(
-              Register::sp, static_cast<int>(offset), rd));
+      if (manager.stackOffsetMap.contains(name)) {
+        const auto &[tag, offset] = manager.stackOffsetMap.at(name);
+        if (tag == stackTag::StackAddr) {
+          if (offset <= 2047) {
+            currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddiInst>(
+                Register::sp, static_cast<int>(offset), rd));
+          } else {
+            currentBlock->insts.emplace_back(std::make_unique<RV32IM_LiInst>(
+                Register::t2, static_cast<int>(offset)));
+            currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
+                Register::sp, Register::t2, rd));
+          }
         } else {
-          currentBlock->insts.emplace_back(std::make_unique<RV32IM_LiInst>(
-              Register::t2, static_cast<int>(offset)));
-          currentBlock->insts.emplace_back(
-              std::make_unique<RV32IM_AddInst>(Register::sp, Register::t2, rd));
+          loadWithOffset(currentBlock->insts, offset, rd, Register::sp);
         }
       } else {
-        loadWithOffset(currentBlock->insts, offset, rd, Register::sp);
+        auto rs = manager.registerMap.at(name);
+        if (rd != rs) {
+          currentBlock->insts.emplace_back(
+              std::make_unique<RV32IM_MvInst>(rd, rs));
+        }
       }
     } else if (std::holds_alternative<Operand::Immediate>(operand.operand)) {
       auto imm = std::get<Operand::Immediate>(operand.operand);
@@ -89,35 +96,87 @@ private:
   }
   bool canCopyPhisDirectly(const BasicBlock *source,
                            const BasicBlock *merge) const {
-    std::unordered_set<std::size_t> targetOffsets;
+    auto locationOf = [&](const Operand::SSA &ssa)
+        -> std::optional<std::variant<Register, std::size_t>> {
+      if (auto it = manager.registerMap.find(ssa.SSAName);
+          it != manager.registerMap.end()) {
+        return it->second;
+      }
+      const auto &[tag, offset] = manager.stackOffsetMap.at(ssa.SSAName);
+      if (tag == stackTag::StackAddr) {
+        return std::nullopt;
+      }
+      return offset;
+    };
+    std::unordered_set<std::variant<Register, std::size_t>> written;
     for (const auto &phi : merge->phis) {
-      if (phi->type->kind != llvmTypeKind::I32 &&
-          phi->type->kind != llvmTypeKind::Ptr) {
+      const auto kind = phi->type->kind;
+      if (kind == llvmTypeKind::Array || kind == llvmTypeKind::Struct) {
         return false;
       }
-      targetOffsets.emplace(emitOperandOffset(phi->resultSSA));
-    }
-    // A direct copy must not overwrite any incoming value on this edge.
-    for (const auto &phi : merge->phis) {
+      const auto dst = locationOf(phi->resultSSA).value();
       for (const auto &[operand, block] : phi->incoming) {
         if (block != source) {
           continue;
         }
         if (const auto *ssa = std::get_if<Operand::SSA>(&operand.operand)) {
-          const auto &[tag, offset] = manager.stackOffsetMap.at(ssa->SSAName);
-          if (tag == stackTag::Value && targetOffsets.contains(offset)) {
+          const auto src = locationOf(*ssa);
+          if (src == dst) {
+            continue;
+          }
+          if (src && written.contains(*src)) {
             return false;
           }
         }
+        written.insert(dst);
       }
     }
     return true;
   }
   void emitPhiAssemble(BasicBlock *source, BasicBlock *merge) {
     if (!merge->phis.empty()) {
-      auto loadPhiOperand = [&](const auto &phi, const auto &operand,
-                                std::size_t sourceOffset,
-                                std::size_t targetOffset) {
+      auto emitScalarPhiCopy = [&](const Operand &src,
+                                   const Operand::SSA &dst) {
+        if (auto it = manager.registerMap.find(dst.SSAName);
+            it != manager.registerMap.end()) {
+          loadOperand(it->second, src);
+        } else {
+          loadOperand(Register::t0, src);
+          storeResult(currentBlock->insts, dst, Register::t0);
+        }
+      };
+      auto loadPhiOperand = [&](const auto &phi, const auto &sourceOperand,
+                                const auto &targetOperand) {
+        switch (phi->type->kind) {
+        case llvmTypeKind::I32:
+        case llvmTypeKind::I8:
+        case llvmTypeKind::I1:
+        case llvmTypeKind::Ptr: {
+          emitScalarPhiCopy(sourceOperand, targetOperand);
+          break;
+        }
+        case llvmTypeKind::Array:
+        case llvmTypeKind::Struct: {
+          const auto layout = manager.distributeLayout(*phi->type);
+          auto size = layout.size;
+          auto alignment = layout.alignment;
+          auto sourceOffset = emitOperandOffset(sourceOperand);
+          auto targetOffset = emitOperandOffset(targetOperand);
+          for (auto cursor = 0; cursor < size; cursor += alignment) {
+            loadWithOffset(currentBlock->insts, sourceOffset + cursor,
+                           Register::t0, Register::sp, alignment);
+            storeWithOffset(currentBlock->insts, targetOffset + cursor,
+                            Register::sp, Register::t0, alignment);
+          }
+          break;
+        }
+        default:
+          std::unreachable();
+        }
+      };
+      auto loadPhiOperandWithOffset = [&](const auto &phi,
+                                          const Operand::SSA &operand,
+                                          std::size_t targetOffset) {
         switch (phi->type->kind) {
         case llvmTypeKind::I32:
         case llvmTypeKind::I8:
@@ -133,6 +192,7 @@ private:
           const auto layout = manager.distributeLayout(*phi->type);
           auto size = layout.size;
           auto alignment = layout.alignment;
+          auto sourceOffset = emitOperandOffset(operand);
           for (auto cursor = 0; cursor < size; cursor += alignment) {
             loadWithOffset(currentBlock->insts, sourceOffset + cursor,
                            Register::t0, Register::sp, alignment);
@@ -154,13 +214,9 @@ private:
             if (source == block) {
               if (std::holds_alternative<Operand::SSA>(operand.operand)) {
                 const auto &sourceSSA = std::get<Operand::SSA>(operand.operand);
-                loadPhiOperand(phi, operand, emitOperandOffset(sourceSSA),
-                               emitOperandOffset(phi->resultSSA));
+                loadPhiOperand(phi, sourceSSA, phi->resultSSA);
               } else {
-                loadOperand(Register::t0, operand);
-                storeWithOffset(currentBlock->insts,
-                                emitOperandOffset(phi->resultSSA), Register::sp,
-                                Register::t0);
+                emitScalarPhiCopy(operand, phi->resultSSA);
               }
             }
           }
@@ -176,8 +232,7 @@ private:
                 if (std::holds_alternative<Operand::SSA>(operand.operand)) {
                   const auto &sourceSSA =
                       std::get<Operand::SSA>(operand.operand);
-                  loadPhiOperand(phi, operand, emitOperandOffset(sourceSSA),
-                                 offset);
+                  loadPhiOperandWithOffset(phi, sourceSSA, offset);
                 }
               }
             }
@@ -192,7 +247,8 @@ private:
                      layout.alignment;
             for (const auto &[operand, block] : phi->incoming) {
               if (source == block) {
-                if (std::holds_alternative<Operand::SSA>(operand.operand)) {
+                if (phi->type->kind == llvmTypeKind::Array ||
+                    phi->type->kind == llvmTypeKind::Struct) {
                   auto resultOffset = emitOperandOffset(phi->resultSSA);
                   for (std::size_t cursor = 0; cursor < layout.size;
                        cursor += layout.alignment) {
@@ -203,15 +259,17 @@ private:
                                     Register::sp, Register::t0,
                                     layout.alignment);
                   }
+                } else if (std::holds_alternative<Operand::SSA>(
+                               operand.operand)) {
+                  loadWithOffset(currentBlock->insts, offset, Register::t0,
+                                 Register::sp);
+                  storeResult(currentBlock->insts, phi->resultSSA,
+                              Register::t0);
                 } else {
-                  loadOperand(Register::t0, operand);
-                  storeWithOffset(currentBlock->insts,
-                                  emitOperandOffset(phi->resultSSA),
-                                  Register::sp, Register::t0);
+                  emitScalarPhiCopy(operand, phi->resultSSA);
                 }
               }
             }
-
             offset += layout.size;
           }
         }
@@ -298,14 +356,24 @@ private:
       }
     }
   }
+  void storeResult(auto &insts, const Operand::SSA &result, Register rs) {
+    if (manager.stackOffsetMap.contains(result.SSAName)) {
+      storeWithOffset(insts, emitOperandOffset(result), Register::sp, rs);
+    } else {
+      auto rd = manager.registerMap.at(result.SSAName);
+      if (rd != rs) {
+        insts.emplace_back(std::make_unique<RV32IM_MvInst>(rd, rs));
+      }
+    }
+  }
   void receiveParameter(auto &insts, const TypeModule &type, Register rs,
-                        std::size_t parameterOffset) {
+                        const Operand::SSA &parameterSSA) {
     switch (type.kind) {
     case llvmTypeKind::I32:
     case llvmTypeKind::I8:
     case llvmTypeKind::I1:
     case llvmTypeKind::Ptr: {
-      storeWithOffset(insts, parameterOffset, Register::sp, rs);
+      storeResult(insts, parameterSSA, rs);
       break;
     }
     case llvmTypeKind::Array:
@@ -313,6 +381,7 @@ private:
       auto size = getSizeOf(type);
       auto alignment = getAlignmentOf(type);
       for (auto cursor = 0; cursor < size; cursor += alignment) {
+        auto parameterOffset = emitOperandOffset(parameterSSA);
         loadWithOffset(insts, cursor, Register::t0, rs, alignment);
         storeWithOffset(insts, parameterOffset + cursor, Register::sp,
                         Register::t0, alignment);

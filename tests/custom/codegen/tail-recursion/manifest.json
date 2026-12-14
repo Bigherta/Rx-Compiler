@@ -1,0 +1,23 @@
+[
+  {
+    "source": "deep.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Deep tail calls, parallel argument swaps and distinct swap/reset backedges controlled by a boolean.",
+    "io": [{"input": null, "output": "deep.out"}]
+  },
+  {
+    "source": "mixed.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Nested self calls, a different tail callee, discarded results, stores during unwinding and a reference into the previous frame.",
+    "io": [{"input": null, "output": "mixed.out"}]
+  },
+  {
+    "source": "drain.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "A parameterless void tail call consumes input through a sentinel, leaving the next value for its caller.",
+    "io": [{"input": "drain.in", "output": "drain.out"}]
+  }
+]

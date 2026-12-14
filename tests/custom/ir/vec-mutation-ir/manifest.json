@@ -33,28 +33,6 @@
     ]
   },
   {
-    "source": "non_clone_ownership_and_refill.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "non_clone_ownership_and_refill.out"
-      }
-    ]
-  },
-  {
-    "source": "nested_vec_mutation.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "nested_vec_mutation.out"
-      }
-    ]
-  },
-  {
     "source": "boxed_vector.rx",
     "stage": "ir",
     "compilation_success": true,

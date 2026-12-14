@@ -106,17 +106,8 @@ std::any DeadCodeEliminator::visitExtractvalueInst(ExtractvalueInst *inst) {
   return {};
 }
 
-std::any DCEOptimizer::visitIRModules(IRModules *modules) {
-  for (const auto &function : modules->functions) {
-    function->accept(this);
-  }
-  return {};
-}
-
 std::any DCEOptimizer::visitFunctionModule(FunctionModule *module) {
-  for (const auto &[blockName, basicBlock] : module->basicBlocks) {
-    basicBlock->accept(this);
-  }
+  IRBaseVisitor::visitFunctionModule(module);
   for (const auto &[name, inst] : instructionTable) {
     if (dynamic_cast<CallInst *>(inst)) {
       continue;
@@ -154,17 +145,6 @@ std::any DCEOptimizer::visitFunctionModule(FunctionModule *module) {
   }
   instructionTable.clear();
   useCount.clear();
-  return {};
-}
-
-std::any DCEOptimizer::visitBasicBlock(BasicBlock *block) {
-  for (const auto &phi : block->phis) {
-    phi->accept(this);
-  }
-  for (const auto &inst : block->insts) {
-    inst->accept(this);
-  }
-  block->terminator->accept(this);
   return {};
 }
 
