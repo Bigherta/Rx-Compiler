@@ -1,6 +1,7 @@
 #include "Assemble.hpp"
 #include "IRBaseVisitor.hpp"
 #include "IRGenerator.hpp"
+#include "RegisterManager.hpp"
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -15,6 +16,7 @@ enum class stackTag {
 class FrameManager : public IRBaseVisitor {
 private:
   IRModules *modules;
+  const RegisterManager &registerManager;
 
 public:
   std::unordered_map<std::string, std::pair<stackTag, std::size_t>>
@@ -24,15 +26,20 @@ public:
   std::size_t currentOffset = 0;
   std::size_t frameSize = 0;
   std::optional<std::size_t> phiStartOffset = std::nullopt;
+  std::size_t callSaveOffset = 0;
   FunctionModule *currentFunction = nullptr;
 
 public:
-  FrameManager(IRModules &modules) : modules(&modules) {}
+  FrameManager(const RegisterManager &registerManager)
+      : modules(registerManager.modules), registerManager(registerManager) {}
   void clear() {
     stackOffsetMap.clear();
     registerMap.clear();
     branchComparisonTable.clear();
     currentOffset = frameSize = 0;
+  }
+  const RegisterSet &getSaveSet(CallInst *call) const {
+    return registerManager.allocateResult.at(currentFunction).saveSet.at(call);
   }
   TypeLayout distributeLayout(const TypeModule &type) const;
   void alignUp(std::size_t alignment);

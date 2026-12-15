@@ -1,7 +1,6 @@
 #include "FrameManager.hpp"
 #include "IRGenerator.hpp"
-#include "LiveAnalyzer.hpp"
-#include "RegisterAllocator.hpp"
+#include <algorithm>
 #include <cstddef>
 
 std::any FrameManager::visitPhiInst(PhiInst *inst) {
@@ -80,8 +79,9 @@ std::any FrameManager::visitCallInst(CallInst *inst) {
   if (inst->resultPtr && !registerMap.contains(inst->resultPtr->SSAName)) {
     auto resultLayout = distributeLayout(*inst->resultType);
     alignUp(resultLayout.alignment);
-    stackOffsetMap.emplace(inst->resultPtr->SSAName,
-                           std::make_pair(stackTag::StoredValue, currentOffset));
+    stackOffsetMap.emplace(
+        inst->resultPtr->SSAName,
+        std::make_pair(stackTag::StoredValue, currentOffset));
     currentOffset += resultLayout.size;
   }
   return {};
@@ -140,15 +140,6 @@ void FrameManager::alignUp(std::size_t alignment) {
 }
 
 std::any FrameManager::visitFunctionModule(FunctionModule *function) {
-  LiveAnalyzer analyzer(*function);
-  LinearScanRegisterAllocator allocator;
-  auto &intervals = analyzer.getIntervals();
-  allocator.linearScanRegisterAllocate(intervals, analyzer.getStackOnly());
-  for (const auto &[name, interval] : intervals) {
-    if (interval.regId) {
-      registerMap.emplace(name, *interval.regId);
-    }
-  }
   currentFunction = function;
   std::size_t maxCallSize = 0;
   for (const auto &[blockName, basicBlock] : function->basicBlocks) {
@@ -162,14 +153,23 @@ std::any FrameManager::visitFunctionModule(FunctionModule *function) {
     }
   }
   currentOffset = maxCallSize;
+  callSaveOffset = maxCallSize;
+  std::size_t maxSaveCount = 0;
+  auto &info = registerManager.allocateResult.at(function);
+  registerMap = info.registerMap;
+  for (const auto &[call, regs] : info.saveSet) {
+    maxSaveCount = std::max(maxSaveCount, regs.count());
+  }
+  alignUp(4);
+  currentOffset += maxSaveCount * 4;
   for (const auto &[type, paramSSA] : function->paramTypes) {
     if (registerMap.contains(paramSSA.SSAName)) {
       continue;
     }
     auto resultLayout = distributeLayout(*type);
     alignUp(resultLayout.alignment);
-    stackOffsetMap.emplace(paramSSA.SSAName,
-                           std::make_pair(stackTag::StoredValue, currentOffset));
+    stackOffsetMap.emplace(
+        paramSSA.SSAName, std::make_pair(stackTag::StoredValue, currentOffset));
     currentOffset += resultLayout.size;
   }
   std::size_t maxPhiSize = 0;

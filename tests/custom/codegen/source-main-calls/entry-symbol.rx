@@ -1,0 +1,11 @@
+fn __rx_source_main(value: i32) {
+    println_i32(value);
+    if value > 0 {
+        main();
+    }
+    println_i32(value + 10);
+}
+
+fn main() {
+    __rx_source_main(get_i32());
+}

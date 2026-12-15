@@ -15,7 +15,7 @@ std::any CodeGenerator::visitFunctionModule(FunctionModule *module) {
   }
   module->accept(&manager);
   assemble->functions.emplace_back(
-      std::make_unique<RV32IM_Function>(module->functionName));
+      std::make_unique<RV32IM_Function>(getAssemblyName(module->functionName)));
   auto &currentFunction = assemble->functions.back();
   if (auto size = manager.frameSize) {
     auto offset = -static_cast<int>(size);
@@ -911,6 +911,15 @@ std::any CodeGenerator::visitCallInst(CallInst *inst) {
       std::unreachable();
     }
   };
+
+  const auto &saveSet = manager.getSaveSet(inst);
+  auto offset = manager.callSaveOffset;
+  saveSet.forEach([&](Register reg) {
+    storeWithOffset(currentBlock->insts, offset,
+                    Register::sp, reg);
+    offset += 4;
+  });
+
   for (auto i = 0; i < inst->params.size(); ++i) {
     const auto &[type, operand] = inst->params[i];
     switch (i) {
@@ -978,11 +987,18 @@ std::any CodeGenerator::visitCallInst(CallInst *inst) {
     }
   }
   currentBlock->insts.emplace_back(
-      std::make_unique<RV32IM_CallInst>(inst->calleeName));
+      std::make_unique<RV32IM_CallInst>(getAssemblyName(inst->calleeName)));
   if (inst->resultPtr) {
     receiveParameter(currentBlock->insts, *inst->resultType, Register::a0,
                      *inst->resultPtr);
   }
+
+  offset = manager.callSaveOffset;
+  saveSet.forEach([&](Register reg) {
+    loadWithOffset(currentBlock->insts, offset,
+                    reg, Register::sp);
+    offset += 4;
+  });
   return {};
 }
 

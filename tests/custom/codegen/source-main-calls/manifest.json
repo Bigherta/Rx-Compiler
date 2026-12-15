@@ -1,0 +1,9 @@
+[
+  {
+    "source": "entry-symbol.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "A user-defined __rx_source_main calls the source main and resumes with its argument intact.",
+    "io": [{"input": "entry-symbol.in", "output": "entry-symbol.out"}]
+  }
+]

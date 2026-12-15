@@ -24,6 +24,7 @@ struct LiveRange {
 struct LiveInterval {
   std::vector<LiveRange> liveRanges;
   std::optional<Register> regId;
+  bool crossCall = false;
   int startPoint() const { return liveRanges.front().startPoint; }
   int endPoint() const { return liveRanges.front().endPoint; }
   void addRange(int start, int end) {
@@ -75,6 +76,8 @@ class LiveAnalyzer : public IRBaseVisitor {
            std::unordered_set<std::string>>
       phiUses;
 
+  std::unordered_map<CallInst *, std::vector<std::string>> liveAcrossCalls;
+
   void markStackOnlyIfAggregate(const Operand::SSA &ssa,
                                 const TypeModule &type) {
     if (type.kind == llvmTypeKind::Array || type.kind == llvmTypeKind::Struct) {
@@ -85,6 +88,7 @@ class LiveAnalyzer : public IRBaseVisitor {
 public:
   auto &getIntervals(this auto &self) { return self.intervals; }
   const auto &getStackOnly() const { return stackOnly; }
+  const auto &getLiveAcrossCalls() const { return liveAcrossCalls; }
 
   LiveAnalyzer(FunctionModule &function) {
     if (function.entry) {
@@ -214,9 +218,12 @@ public:
           processDef(*info.def, info.position + 1);
         }
 
-        if (dynamic_cast<CallInst*>(inst)){
-          for (const auto &[liveName, endpoint] : liveEndWithUnknownStart){
-            stackOnly.emplace(liveName);
+        if (auto *call = dynamic_cast<CallInst *>(inst)) {
+          // Even a call with no live-through values contributes a call edge.
+          auto &across = liveAcrossCalls[call];
+          for (const auto &[name, end] : liveEndWithUnknownStart) {
+            intervals[name].crossCall = true;
+            across.push_back(name);
           }
         }
 

@@ -80,7 +80,8 @@ add_executable(rx_compiler main.cpp
   Optimization/Mem2RegPromoter.cpp
   Optimization/LiveAnalyzer.hpp
   Optimization/LiveAnalyzer.cpp
-  Optimization/RegisterAllocator.hpp)
+  Optimization/RegisterAllocator.hpp
+  Optimization/RegisterManager.hpp)
 target_include_directories(rx_compiler PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/IR"
   "${CMAKE_CURRENT_SOURCE_DIR}/backend"

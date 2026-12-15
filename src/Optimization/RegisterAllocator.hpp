@@ -17,11 +17,10 @@ class LinearScanRegisterAllocator {
 
 public:
   LinearScanRegisterAllocator()
-      : registerPool{Register::t3, Register::t4, Register::t5, Register::t6} {}
-
-  // Requires a nonempty pool of distinct allocatable registers.
-  explicit LinearScanRegisterAllocator(std::deque<Register> registers)
-      : registerPool(std::move(registers)) {}
+      : registerPool{Register::t3, Register::t4, Register::t5,  Register::t6,
+                     Register::s0, Register::s1, Register::s2,  Register::s3,
+                     Register::s4, Register::s5, Register::s6,  Register::s7,
+                     Register::s8, Register::s9, Register::s10, Register::s11} {}
 
   // LiveAnalyzer supplies nonempty intervals.
   void linearScanRegisterAllocate(

@@ -4,6 +4,7 @@
 #include "FrameManager.hpp"
 #include "IRBaseVisitor.hpp"
 #include "IRGenerator.hpp"
+#include "RegisterManager.hpp"
 #include <any>
 #include <cstddef>
 #include <memory>
@@ -20,12 +21,14 @@ private:
   RV32IM_BasicBlock *currentBlock = nullptr;
   BasicBlock *phiSourceBlock = nullptr;
   FrameManager manager;
+  const RegisterManager &registerManager;
   std::map<std::pair<BasicBlock *, BasicBlock *>, std::size_t>
       phiTransferStation;
 
 public:
-  CodeGenerator(IRModules &modules, Assemble &assemble)
-      : modules(&modules), assemble(&assemble), manager(modules) {}
+  CodeGenerator(Assemble &assemble, const RegisterManager &registerManager)
+      : modules(registerManager.modules), assemble(&assemble),
+        manager(registerManager), registerManager(registerManager) {}
   std::any visitFunctionModule(FunctionModule *node) override;
   std::any visitBasicBlock(BasicBlock *node) override;
   std::any visitLoadInst(LoadInst *node) override;
@@ -42,6 +45,11 @@ public:
   std::any visitReturnInst(ReturnInst *node) override;
 
 private:
+  static std::string getAssemblyName(const std::string &name) {
+    // Reserve global main for the ABI wrapper. Rx identifiers cannot contain dots.
+    return name == "main" ? ".rx.source_main" : name;
+  }
+
   std::string generateBlockName(const FunctionModule *function,
                                 const BasicBlock *block) const {
     return "." + function->functionName + "_" + block->blockName;
@@ -391,5 +399,33 @@ private:
     default:
       std::unreachable();
     }
-  };
+  }
+
+public:
+  void generateWrapperMainFunction() {
+    auto saveRegs = registerManager.getMainSaveRegs();
+    assemble->functions.emplace_back(std::make_unique<RV32IM_Function>("main"));
+    auto &currentFunction = assemble->functions.back();
+    auto size = saveRegs.count() << 2;
+    auto frameSize = ((size + 15) >> 4 << 4);
+    currentFunction->insts.emplace_back(std::make_unique<RV32IM_AddiInst>(
+        Register::sp, -static_cast<int>(frameSize), Register::sp));
+    auto offset = 0;
+    saveRegs.forEach([&](Register reg) {
+      storeWithOffset(currentFunction->insts, offset, Register::sp, reg);
+      offset += 4;
+    });
+    currentFunction->insts.emplace_back(
+        std::make_unique<RV32IM_CallInst>(getAssemblyName("main")));
+    offset = 0;
+    saveRegs.forEach([&](Register reg) {
+      loadWithOffset(currentFunction->insts, offset, reg, Register::sp);
+      offset += 4;
+    });
+    currentFunction->insts.emplace_back(
+        std::make_unique<RV32IM_LiInst>(Register::a0, 0));
+    currentFunction->insts.emplace_back(std::make_unique<RV32IM_AddiInst>(
+        Register::sp, frameSize, Register::sp));
+    currentFunction->insts.emplace_back(std::make_unique<RV32IM_RetInst>());
+  }
 };

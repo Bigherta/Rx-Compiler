@@ -7,6 +7,7 @@
 #include "Optimization/Mem2RegPromoter.hpp"
 #include "Optimization/ReplacementOptimizer.hpp"
 #include "Optimization/TailRecursionEliminator.hpp"
+#include "RegisterManager.hpp"
 #include "RxLexer.h"
 #include "RxParser.h"
 #include "SemanticAnalyzer.hpp"
@@ -16,7 +17,6 @@
 #include "backend/CodeGenerator.hpp"
 #include <fstream>
 #include <iostream>
-#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -177,14 +177,17 @@ int main(int argc, char **argv) {
     IRPrinter printer(outputFile);
     modules.accept(&printer);
   } else {
-    Assemble assembly;
-    CodeGenerator codegen(modules, assembly);
-    try {
-      modules.accept(&codegen);
-    } catch (const std::runtime_error &error) {
-      std::cerr << error.what() << '\n';
-      return 1;
+    RegisterManager manager(modules);
+    for (const auto &function : modules.functions) {
+      manager.allocateRegister(function.get());
     }
+    manager.solveSaveRegs();
+
+    Assemble assembly;
+    CodeGenerator codegen(assembly, manager);
+    codegen.generateWrapperMainFunction();
+    modules.accept(&codegen);
+
     AssemblePrinter printer(outputFile);
     assembly.accept(&printer);
   }
