@@ -7,9 +7,10 @@
 #include "RegisterManager.hpp"
 #include <any>
 #include <cstddef>
+#include <deque>
 #include <memory>
 #include <string>
-#include <unordered_set>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -46,7 +47,8 @@ public:
 
 private:
   static std::string getAssemblyName(const std::string &name) {
-    // Reserve global main for the ABI wrapper. Rx identifiers cannot contain dots.
+    // Reserve the global `main` symbol for the ABI wrapper. The dotted name
+    // for the source function cannot collide with an Rx identifier.
     return name == "main" ? ".rx.source_main" : name;
   }
 
@@ -99,187 +101,210 @@ private:
       std::unreachable();
     }
   }
-  std::size_t emitOperandOffset(const Operand::SSA &operand) const {
+  std::size_t emitSSAOffset(const Operand::SSA &operand) const {
     return manager.stackOffsetMap.at(operand.SSAName).second;
   }
-  bool canCopyPhisDirectly(const BasicBlock *source,
-                           const BasicBlock *merge) const {
-    auto locationOf = [&](const Operand::SSA &ssa)
-        -> std::optional<std::variant<Register, std::size_t>> {
-      if (auto it = manager.registerMap.find(ssa.SSAName);
-          it != manager.registerMap.end()) {
-        return it->second;
+  Location emitSSALocation(const Operand::SSA &operand) const {
+    if (manager.stackOffsetMap.contains(operand.SSAName)) {
+      return emitSSAOffset(operand);
+    } else {
+      return manager.registerMap.at(operand.SSAName);
+    }
+  }
+  void conservativePhiCopy(BasicBlock *source, BasicBlock *merge) {
+    auto loadPhiOperandWithOffset = [&](const auto &phi,
+                                        const Operand::SSA &operand,
+                                        std::size_t targetOffset) {
+      switch (phi->type->kind) {
+      case llvmTypeKind::I32:
+      case llvmTypeKind::I8:
+      case llvmTypeKind::I1:
+      case llvmTypeKind::Ptr: {
+        loadOperand(Register::t0, operand);
+        storeWithOffset(currentBlock->insts, targetOffset, Register::sp,
+                        Register::t0);
+        break;
       }
-      const auto &[tag, offset] = manager.stackOffsetMap.at(ssa.SSAName);
-      if (tag == stackTag::StackAddr) {
-        return std::nullopt;
+      case llvmTypeKind::Array:
+      case llvmTypeKind::Struct: {
+        const auto layout = manager.distributeLayout(*phi->type);
+        auto size = layout.size;
+        auto alignment = layout.alignment;
+        auto sourceOffset = emitSSAOffset(operand);
+        for (auto cursor = 0; cursor < size; cursor += alignment) {
+          loadWithOffset(currentBlock->insts, sourceOffset + cursor,
+                         Register::t0, Register::sp, alignment);
+          storeWithOffset(currentBlock->insts, targetOffset + cursor,
+                          Register::sp, Register::t0, alignment);
+        }
+        break;
       }
-      return offset;
+      default:
+        std::unreachable();
+      }
     };
-    std::unordered_set<std::variant<Register, std::size_t>> written;
+    std::size_t offset = *manager.phiStartOffset;
     for (const auto &phi : merge->phis) {
-      const auto kind = phi->type->kind;
-      if (kind == llvmTypeKind::Array || kind == llvmTypeKind::Struct) {
-        return false;
-      }
-      const auto dst = locationOf(phi->resultSSA).value();
-      for (const auto &[operand, block] : phi->incoming) {
-        if (block != source) {
-          continue;
-        }
-        if (const auto *ssa = std::get_if<Operand::SSA>(&operand.operand)) {
-          const auto src = locationOf(*ssa);
-          if (src == dst) {
-            continue;
-          }
-          if (src && written.contains(*src)) {
-            return false;
+      if (auto layout = manager.distributeLayout(*phi->type); layout.size) {
+        offset = (offset + layout.alignment - 1) / layout.alignment *
+                 layout.alignment;
+        for (const auto &[operand, block] : phi->incoming) {
+          if (source == block) {
+            if (std::holds_alternative<Operand::SSA>(operand.operand)) {
+              const auto &sourceSSA = std::get<Operand::SSA>(operand.operand);
+              if (merge->phis.size() == 1) {
+                loadPhiOperandWithOffset(phi, sourceSSA,
+                                         emitSSAOffset(phi->resultSSA));
+                return;
+              }
+              loadPhiOperandWithOffset(phi, sourceSSA, offset);
+            }
           }
         }
-        written.insert(dst);
+
+        offset += layout.size;
       }
     }
-    return true;
+    offset = *manager.phiStartOffset;
+    for (const auto &phi : merge->phis) {
+      if (auto layout = manager.distributeLayout(*phi->type); layout.size) {
+        offset = (offset + layout.alignment - 1) / layout.alignment *
+                 layout.alignment;
+        for (const auto &[operand, block] : phi->incoming) {
+          if (source == block) {
+            if (phi->type->kind == llvmTypeKind::Array ||
+                phi->type->kind == llvmTypeKind::Struct) {
+              auto resultOffset = emitSSAOffset(phi->resultSSA);
+              for (std::size_t cursor = 0; cursor < layout.size;
+                   cursor += layout.alignment) {
+                loadWithOffset(currentBlock->insts, offset + cursor,
+                               Register::t0, Register::sp, layout.alignment);
+                storeWithOffset(currentBlock->insts, resultOffset + cursor,
+                                Register::sp, Register::t0, layout.alignment);
+              }
+            } else if (std::holds_alternative<Operand::SSA>(operand.operand)) {
+              loadWithOffset(currentBlock->insts, offset, Register::t0,
+                             Register::sp);
+              storeResult(currentBlock->insts, phi->resultSSA, Register::t0);
+            } else {
+              emitScalarPhiCopy(operand, phi->resultSSA);
+            }
+          }
+        }
+        offset += layout.size;
+      }
+    }
   }
+
+  void emitScalarPhiCopy(const Operand &src, const Operand::SSA &dst) {
+    if (auto it = manager.registerMap.find(dst.SSAName);
+        it != manager.registerMap.end()) {
+      loadOperand(it->second, src);
+    } else {
+      loadOperand(Register::t0, src);
+      storeResult(currentBlock->insts, dst, Register::t0);
+    }
+  }
+
+  void emitCopy(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+                const Location &source, const Location &target,
+                Register scratch = Register::t0) {
+    if (source.getRegister() && target.getRegister()) {
+      auto *sourceReg = source.getRegister();
+      auto *targetReg = target.getRegister();
+      insts.emplace_back(
+          std::make_unique<RV32IM_MvInst>(*targetReg, *sourceReg));
+    }
+    if (source.getOffset() && target.getRegister()) {
+      auto *sourceOffset = source.getOffset();
+      auto *targetReg = target.getRegister();
+      loadWithOffset(insts, *sourceOffset, *targetReg, Register::sp);
+    }
+    if (source.getRegister() && target.getOffset()) {
+      auto *sourceReg = source.getRegister();
+      auto *targetOffset = target.getOffset();
+      storeWithOffset(insts, *targetOffset, Register::sp, *sourceReg);
+    }
+    if (source.getOffset() && target.getOffset()) {
+      auto *sourceOffset = source.getOffset();
+      auto *targetOffset = target.getOffset();
+      loadWithOffset(insts, *sourceOffset, scratch, Register::sp);
+      storeWithOffset(insts, *targetOffset, Register::sp, scratch);
+    }
+  }
+
   void emitPhiAssemble(BasicBlock *source, BasicBlock *merge) {
     if (!merge->phis.empty()) {
-      auto emitScalarPhiCopy = [&](const Operand &src,
-                                   const Operand::SSA &dst) {
-        if (auto it = manager.registerMap.find(dst.SSAName);
-            it != manager.registerMap.end()) {
-          loadOperand(it->second, src);
-        } else {
-          loadOperand(Register::t0, src);
-          storeResult(currentBlock->insts, dst, Register::t0);
-        }
-      };
-      auto loadPhiOperand = [&](const auto &phi, const auto &sourceOperand,
-                                const auto &targetOperand) {
-        switch (phi->type->kind) {
-        case llvmTypeKind::I32:
-        case llvmTypeKind::I8:
-        case llvmTypeKind::I1:
-        case llvmTypeKind::Ptr: {
-          emitScalarPhiCopy(sourceOperand, targetOperand);
-          break;
-        }
-        case llvmTypeKind::Array:
-        case llvmTypeKind::Struct: {
-          const auto layout = manager.distributeLayout(*phi->type);
-          auto size = layout.size;
-          auto alignment = layout.alignment;
-          auto sourceOffset = emitOperandOffset(sourceOperand);
-          auto targetOffset = emitOperandOffset(targetOperand);
-          for (auto cursor = 0; cursor < size; cursor += alignment) {
-            loadWithOffset(currentBlock->insts, sourceOffset + cursor,
-                           Register::t0, Register::sp, alignment);
-            storeWithOffset(currentBlock->insts, targetOffset + cursor,
-                            Register::sp, Register::t0, alignment);
-          }
-          break;
-        }
-        default:
-          std::unreachable();
-        }
-      };
-      auto loadPhiOperandWithOffset = [&](const auto &phi,
-                                          const Operand::SSA &operand,
-                                          std::size_t targetOffset) {
-        switch (phi->type->kind) {
-        case llvmTypeKind::I32:
-        case llvmTypeKind::I8:
-        case llvmTypeKind::I1:
-        case llvmTypeKind::Ptr: {
-          loadOperand(Register::t0, operand);
-          storeWithOffset(currentBlock->insts, targetOffset, Register::sp,
-                          Register::t0);
-          break;
-        }
-        case llvmTypeKind::Array:
-        case llvmTypeKind::Struct: {
-          const auto layout = manager.distributeLayout(*phi->type);
-          auto size = layout.size;
-          auto alignment = layout.alignment;
-          auto sourceOffset = emitOperandOffset(operand);
-          for (auto cursor = 0; cursor < size; cursor += alignment) {
-            loadWithOffset(currentBlock->insts, sourceOffset + cursor,
-                           Register::t0, Register::sp, alignment);
-            storeWithOffset(currentBlock->insts, targetOffset + cursor,
-                            Register::sp, Register::t0, alignment);
-          }
-          break;
-        }
-        default:
-          std::unreachable();
-        }
-      };
-      if (merge->phis.size() == 1 || canCopyPhisDirectly(source, merge)) {
-        for (const auto &phi : merge->phis) {
-          if (!manager.distributeLayout(*phi->type).size) {
-            continue;
-          }
-          for (const auto &[operand, block] : phi->incoming) {
-            if (source == block) {
-              if (std::holds_alternative<Operand::SSA>(operand.operand)) {
-                const auto &sourceSSA = std::get<Operand::SSA>(operand.operand);
-                loadPhiOperand(phi, sourceSSA, phi->resultSSA);
-              } else {
-                emitScalarPhiCopy(operand, phi->resultSSA);
-              }
-            }
-          }
-        }
+      bool existAggregatePhi = false;
+      for (const auto &phi : merge->phis) {
+        existAggregatePhi |= phi->type->kind == llvmTypeKind::Array ||
+                             phi->type->kind == llvmTypeKind::Struct;
+      }
+      if (existAggregatePhi) {
+        conservativePhiCopy(source, merge);
       } else {
-        std::size_t offset = *manager.phiStartOffset;
+        std::unordered_map<Location, Location> original, currentStore;
+        std::deque<Location> readyQueue;
+        std::vector<std::pair<const Operand *, const Operand::SSA *>>
+            deferredCopies;
         for (const auto &phi : merge->phis) {
-          if (auto layout = manager.distributeLayout(*phi->type); layout.size) {
-            offset = (offset + layout.alignment - 1) / layout.alignment *
-                     layout.alignment;
-            for (const auto &[operand, block] : phi->incoming) {
-              if (source == block) {
-                if (std::holds_alternative<Operand::SSA>(operand.operand)) {
-                  const auto &sourceSSA =
-                      std::get<Operand::SSA>(operand.operand);
-                  loadPhiOperandWithOffset(phi, sourceSSA, offset);
-                }
-              }
+          for (const auto &[operand, block] : phi->incoming) {
+            if (block != source) {
+              continue;
             }
-
-            offset += layout.size;
+            // Defer stack addresses so they can be computed from sp.
+            if (auto *ssa = std::get_if<Operand::SSA>(&operand.operand);
+                ssa && (manager.registerMap.contains(ssa->SSAName) ||
+                        manager.stackOffsetMap.at(ssa->SSAName).first ==
+                            stackTag::StoredValue)) {
+              auto sourceLocation = emitSSALocation(*ssa);
+              auto targetLocation = emitSSALocation(phi->resultSSA);
+              if (sourceLocation != targetLocation) {
+                original.emplace(targetLocation, sourceLocation);
+              }
+              currentStore.emplace(sourceLocation, sourceLocation);
+            } else {
+              deferredCopies.emplace_back(std::pair{&operand, &phi->resultSSA});
+            }
           }
         }
-        offset = *manager.phiStartOffset;
-        for (const auto &phi : merge->phis) {
-          if (auto layout = manager.distributeLayout(*phi->type); layout.size) {
-            offset = (offset + layout.alignment - 1) / layout.alignment *
-                     layout.alignment;
-            for (const auto &[operand, block] : phi->incoming) {
-              if (source == block) {
-                if (phi->type->kind == llvmTypeKind::Array ||
-                    phi->type->kind == llvmTypeKind::Struct) {
-                  auto resultOffset = emitOperandOffset(phi->resultSSA);
-                  for (std::size_t cursor = 0; cursor < layout.size;
-                       cursor += layout.alignment) {
-                    loadWithOffset(currentBlock->insts, offset + cursor,
-                                   Register::t0, Register::sp,
-                                   layout.alignment);
-                    storeWithOffset(currentBlock->insts, resultOffset + cursor,
-                                    Register::sp, Register::t0,
-                                    layout.alignment);
-                  }
-                } else if (std::holds_alternative<Operand::SSA>(
-                               operand.operand)) {
-                  loadWithOffset(currentBlock->insts, offset, Register::t0,
-                                 Register::sp);
-                  storeResult(currentBlock->insts, phi->resultSSA,
-                              Register::t0);
-                } else {
-                  emitScalarPhiCopy(operand, phi->resultSSA);
-                }
-              }
-            }
-            offset += layout.size;
+        for (const auto &[target, source] : original) {
+          if (!currentStore.contains(target)) {
+            readyQueue.emplace_back(target);
           }
+        }
+        while (!original.empty()) {
+          while (!readyQueue.empty()) {
+            // Copy the value from its current location to a ready destination.
+            auto targetLocation = readyQueue.front();
+            readyQueue.pop_front();
+            auto originalSourceLocation = original.at(targetLocation);
+            auto currentSourceLocation =
+                currentStore.at(originalSourceLocation);
+            emitCopy(currentBlock->insts, currentSourceLocation,
+                     targetLocation);
+            // Record where later copies can find the original value.
+            currentStore.at(originalSourceLocation) = targetLocation;
+            // Remove the completed copy from the pending set.
+            original.erase(targetLocation);
+            // Queue the old source if it is now safe to overwrite.
+            if (originalSourceLocation == currentSourceLocation &&
+                original.contains(originalSourceLocation)) {
+              readyQueue.emplace_back(originalSourceLocation);
+            }
+          }
+          if (original.empty()) {
+            break;
+          }
+          // Save one value in t1 to break the cycle of pending copies.
+          auto target = original.begin()->first;
+          Location tempReg{Register::t1};
+          emitCopy(currentBlock->insts, target, tempReg);
+          currentStore.at(target) = tempReg;
+          readyQueue.emplace_back(target);
+        }
+        for (const auto &[sourceOperand, targetSSA] : deferredCopies) {
+          emitScalarPhiCopy(*sourceOperand, *targetSSA);
         }
       }
     }
@@ -366,7 +391,7 @@ private:
   }
   void storeResult(auto &insts, const Operand::SSA &result, Register rs) {
     if (manager.stackOffsetMap.contains(result.SSAName)) {
-      storeWithOffset(insts, emitOperandOffset(result), Register::sp, rs);
+      storeWithOffset(insts, emitSSAOffset(result), Register::sp, rs);
     } else {
       auto rd = manager.registerMap.at(result.SSAName);
       if (rd != rs) {
@@ -389,7 +414,7 @@ private:
       auto size = getSizeOf(type);
       auto alignment = getAlignmentOf(type);
       for (auto cursor = 0; cursor < size; cursor += alignment) {
-        auto parameterOffset = emitOperandOffset(parameterSSA);
+        auto parameterOffset = emitSSAOffset(parameterSSA);
         loadWithOffset(insts, cursor, Register::t0, rs, alignment);
         storeWithOffset(insts, parameterOffset + cursor, Register::sp,
                         Register::t0, alignment);

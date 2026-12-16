@@ -272,7 +272,7 @@ std::optional<Operand> IRGenerator::emitPlace(ExprNode *node) {
   return operand;
 }
 
-// Crate and attribute.
+// Crate.
 std::any IRGenerator::visitCrate(CrateNode *node) {
   for (auto &item : node->items) {
     item->accept(this);
@@ -381,7 +381,7 @@ std::any IRGenerator::visitUnitExpr(UnitExprNode *) {
   return std::optional<Operand>{Operand(Operand::Unit{})};
 }
 
-// specialised for value lower down
+// Lower constants to immediate values and local bindings to addresses.
 std::any IRGenerator::visitPathInExpr(PathInExprNode *node) {
   if (auto *value =
           dynamic_cast<ValuePathInExprSemantic *>(node->semantic.get())) {
@@ -942,7 +942,7 @@ void IRGenerator::registerEqualFunction(const std::string &manglingName,
   if (pendingEqualFunctions.contains(manglingName)) {
     return;
   }
-  // Register before following dependencies so recursive types terminate here.
+  // Register the equality function first to avoid revisiting recursive types.
   pendingEqualFunctions.emplace(manglingName, type);
   if (type.kind == TypeKind::Struct) {
     auto *symbol = modules->analyzer->globalScopeVisitor->lookupStruct(
@@ -1125,11 +1125,11 @@ std::any IRGenerator::visitCastExpr(CastExprNode *node) {
 
 std::any IRGenerator::visitBorrowExpr(BorrowExprNode *node) {
   return emitPlace(node->borrowExpr.get());
-} // value, return the pointer which point to the inner variable
+} // Borrowing yields the address of the borrowed place.
 
 std::any IRGenerator::visitDereferenceExpr(DereferenceExprNode *node) {
   return emitValue(node->dereferenceExpr.get());
-} // place, return the pointer value
+} // The pointer value is the address of the dereferenced place.
 
 std::any IRGenerator::visitAssignmentExpr(AssignmentExprNode *node) {
   auto rightOperand = emitValue(node->rightChildExpr.get());

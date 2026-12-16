@@ -190,7 +190,7 @@ std::any FrameManager::visitFunctionModule(FunctionModule *function) {
   if (function->hasCall) {
     alignUp(4);
     currentOffset += 4;
-  } // slot for ra
+  } // Reserve a stack slot for the return address (ra).
   frameSize = ((currentOffset + 15) >> 4) << 4;
   return {};
 }
@@ -204,6 +204,8 @@ std::any FrameManager::visitBasicBlock(BasicBlock *node) {
         icmp->cmpType->kind == llvmTypeKind::I32 &&
         cond->cond == Operand(icmp->resultPtr)) {
       switch (icmp->opKind) {
+      case ICmpOperator::Eq:
+      case ICmpOperator::Ne:
       case ICmpOperator::Slt:
       case ICmpOperator::Sge:
       case ICmpOperator::Sgt:

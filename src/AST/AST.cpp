@@ -8,8 +8,8 @@ TypeNode::TypeNode(TypeNode &&) noexcept = default;
 
 TypeNode &TypeNode::operator=(TypeNode &&) noexcept = default;
 
-// This is TypeNode's key function: defining it here is what emits the vtable
-// and typeinfo. Without it every TypeNode subclass fails to link.
+// The out-of-line destructor is TypeNode's key function. Defining it here
+// ensures that this translation unit emits the vtable and type information.
 TypeNode::~TypeNode() = default;
 
 ExprNode::ExprNode(const position &pos) : ASTNode(pos) {}

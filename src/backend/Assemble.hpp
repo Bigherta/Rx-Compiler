@@ -1,11 +1,14 @@
 #pragma once
 
 #include <any>
+#include <cstddef>
+#include <functional>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
-// RV32 integer registers, numbered by their architectural x-register index.
+// Each enum value matches its RV32 register number (x0 through x31).
 enum class Register {
   zero = 0,
   ra = 1,
@@ -41,6 +44,30 @@ enum class Register {
   t6 = 31,
 };
 
+struct Location {
+  std::variant<Register, std::size_t> location;
+  Location(const Register &reg) : location(reg) {}
+  Location(const std::size_t offset) : location(offset) {}
+  friend bool operator==(const Location &a, const Location &b) {
+    return a.location == b.location;
+  }
+  friend bool operator!=(const Location &a, const Location &b) {
+    return a.location != b.location;
+  }
+  const Register *getRegister() const {
+    return std::get_if<Register>(&location);
+  }
+  const std::size_t * getOffset() const {
+    return std::get_if<std::size_t>(&location);
+  }
+};
+
+template <> struct std::hash<Location> {
+  std::size_t operator()(const Location &loc) const noexcept {
+    return std::hash<decltype(loc.location)>{}(loc.location);
+  }
+};
+
 struct AssembleVisitor;
 
 struct RV32IM_Inst {
@@ -48,7 +75,7 @@ struct RV32IM_Inst {
   virtual std::any accept(AssembleVisitor *visitor) = 0;
 };
 
-// RV32I: register-register arithmetic and logic.
+// RV32I arithmetic and logic with register operands.
 
 struct RV32IM_R_Inst : RV32IM_Inst {
   Register rs1;
@@ -108,7 +135,7 @@ struct RV32IM_AndInst : RV32IM_R_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// RV32I: immediate arithmetic and logic.
+// RV32I arithmetic and logic with immediate operands.
 struct RV32IM_I_Inst : RV32IM_Inst {
   Register rs1;
   int imm;
@@ -162,7 +189,7 @@ struct RV32IM_SraiInst : RV32IM_I_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// RV32I: upper immediates.
+// RV32I upper-immediate instructions.
 struct RV32IM_U_Inst : RV32IM_Inst {
   int imm;
   Register rd;
@@ -177,7 +204,7 @@ struct RV32IM_AuipcInst : RV32IM_U_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// RV32I: jumps.
+// RV32I jumps.
 struct RV32IM_J_Inst : RV32IM_Inst {
   Register rd;
   std::string label;
@@ -194,7 +221,7 @@ struct RV32IM_JalrInst : RV32IM_I_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// RV32I: conditional branches.
+// RV32I conditional branches.
 struct RV32IM_B_Inst : RV32IM_Inst {
   Register rs1;
   Register rs2;
@@ -233,7 +260,7 @@ struct RV32IM_BgeuInst : RV32IM_B_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// RV32I: loads.
+// RV32I loads.
 struct RV32IM_LbInst : RV32IM_I_Inst {
   RV32IM_LbInst(Register rs1, int imm, Register rd)
       : RV32IM_I_Inst(rs1, imm, rd) {}
@@ -260,7 +287,7 @@ struct RV32IM_LhuInst : RV32IM_I_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// RV32I: stores.
+// RV32I stores.
 struct RV32IM_S_Inst : RV32IM_Inst {
   Register rs2;
   int imm;
@@ -284,7 +311,7 @@ struct RV32IM_SwInst : RV32IM_S_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// M: integer multiplication and division.
+// RV32M integer multiplication, division, and remainder.
 struct RV32IM_MulInst : RV32IM_R_Inst {
   RV32IM_MulInst(Register rs1, Register rs2, Register rd)
       : RV32IM_R_Inst(rs1, rs2, rd) {}
@@ -311,7 +338,7 @@ struct RV32IM_RemuInst : RV32IM_R_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// Pseudo-instructions: register values
+// Pseudoinstructions for setting register values.
 struct RV32IM_NegInst : RV32IM_Inst {
   Register rd;
   Register rs;
@@ -337,11 +364,12 @@ struct RV32IM_LiInst : RV32IM_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// Pseudo-instructions: branches against zero.
+// Pseudoinstructions for branches that compare a register with zero.
 struct RV32IM_BZ_Inst : RV32IM_Inst {
   Register rs;
   std::string label;
-  RV32IM_BZ_Inst(Register rs, const std::string &label) : rs(rs), label(label) {}
+  RV32IM_BZ_Inst(Register rs, const std::string &label)
+      : rs(rs), label(label) {}
 };
 struct RV32IM_BeqzInst : RV32IM_BZ_Inst {
   RV32IM_BeqzInst(Register rs, const std::string &label)
@@ -354,7 +382,7 @@ struct RV32IM_BnezInst : RV32IM_BZ_Inst {
   std::any accept(AssembleVisitor *visitor) override;
 };
 
-// Pseudo-instructions: jumps, calls, and returns.
+// Pseudoinstructions for jumps, calls, and returns.
 struct RV32IM_JInst : RV32IM_Inst {
   std::string symbol;
   RV32IM_JInst(const std::string &symbol) : symbol(symbol) {}

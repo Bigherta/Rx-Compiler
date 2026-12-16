@@ -23,7 +23,7 @@ std::any ReplacementOptimizer::visitFunctionModule(FunctionModule *module) {
     originSize = replaceMap.size();
     stateChanged.reset();
     IRBaseVisitor::visitFunctionModule(module);
-    // Visit phis only after processing non-phi instructions in every block.
+    // Visit phi nodes after processing all other instructions in every block.
     for (auto &[blockName, basicBlock] : module->basicBlocks) {
       for (auto &phi : basicBlock->phis) {
         phi->accept(this);

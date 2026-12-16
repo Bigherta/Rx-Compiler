@@ -29,31 +29,31 @@ struct position {
       return endColumn < other.endColumn;
     }
   }
-}; // Source positions use [start, end).
+}; // Source ranges use the half-open interval [start, end).
 
 enum class nodeKind {
-  // crate and attribute
+  // Crate and outer attributes.
   Crate,
   OuterAttribute,
 
-  // type
+  // Types.
   UnitType,
   PathInType,
   ReferenceType,
   ArrayType,
 
-  // item
+  // Items.
   FunctionDeclItem,
   StructDeclItem,
   ConstantDeclItem,
   ImplDeclItem,
 
-  // statement
+  // Statements.
   EmptyStmt,
   LetStmt,
   ExpressionStmt,
 
-  // expression without block
+  // Expressions without blocks.
   UnitExpr,
   PathInExpr,
   LiteralExpr,
@@ -77,7 +77,7 @@ enum class nodeKind {
   ContinueExpr,
   BreakExpr,
 
-  // expression with block
+  // Expressions with blocks.
   BlockExpr,
   IfExpr,
   InfiniteLoopExpr,
@@ -160,7 +160,7 @@ struct GenericArgs {
 };
 
 struct PathSegment {
-  std::string pathIdentSegment; // identifier / self / Self
+  std::string pathIdentSegment; // An identifier, `self`, or `Self`.
   GenericArgs args;
   PathSegment() = default;
   PathSegment(PathSegment &&) noexcept = default;
@@ -558,7 +558,7 @@ class BreakExprNode : public ExprWithoutBlockNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::unique_ptr<ExprNode> loopValue;
-  // Distinguish bare break from break (), which is forbidden in while loops.
+  // A while loop permits bare `break` but rejects `break ()`.
   bool hasExplicitValue;
   BreakExprNode(const position &pos)
       : ExprWithoutBlockNode(pos),
@@ -609,7 +609,7 @@ public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::vector<std::unique_ptr<StmtNode>> statements;
   std::optional<std::unique_ptr<ExprNode>>
-      tailExpr; // return value if there is a tail expression
+      tailExpr; // The tail expression, if present, supplies the block's value.
   BlockExprNode(const position &pos) : ExprWithBlockNode(pos) {
     kind = nodeKind::BlockExpr;
   }
@@ -675,7 +675,7 @@ struct FunctionParam {
 class FunctionDeclItemNode : public ItemNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
-  // Non-owning; the semantic symbol table owns the function symbol.
+  // The symbol table owns the function symbol referenced here.
   const FunctionSymbol *functionSymbol = nullptr;
   std::string identifier;
   GenericArgs args;

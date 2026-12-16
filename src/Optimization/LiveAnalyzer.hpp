@@ -92,7 +92,7 @@ public:
 
   LiveAnalyzer(FunctionModule &function) {
     if (function.entry) {
-      // Build the RPO.
+      // Compute the reverse postorder of reachable blocks.
       std::unordered_map<BasicBlock *, bool> visited;
       for (auto &[name, block] : function.basicBlocks) {
         visited.emplace(block.get(), false);
@@ -111,7 +111,7 @@ public:
       dfs(function.entry);
       std::reverse(reversePostOrder.begin(), reversePostOrder.end());
 
-      // Mark the number of each instruction.
+      // Assign separate positions to each instruction's uses and definition.
       int cursor = 0;
       for (auto *block : reversePostOrder) {
         auto &info = blockInfo[block];
@@ -125,7 +125,7 @@ public:
         info.endPoint = cursor;
       }
 
-      // Record use and definition respectively in block and instruction level.
+      // Record uses and definitions for each instruction and basic block.
       for (const auto &[type, param] : function.paramTypes) {
         markStackOnlyIfAggregate(param, *type);
       }
@@ -166,7 +166,7 @@ public:
         block->terminator->accept(this);
         recordInBlock(block->terminator, block);
       }
-      // Compute the liveness.
+      // Propagate liveness backward through the control-flow graph.
       std::deque<std::pair<BasicBlock *, const std::string &>> workQueue;
       auto addLiveIn = [&](BasicBlock *block, const std::string &name) {
         auto &info = blockInfo.at(block);
@@ -202,7 +202,7 @@ public:
           addLiveOut(pred, name);
         }
       }
-      // Compute the live ranges.
+      // Scan each block backward to construct live ranges.
       std::unordered_map<std::string, int> liveEndWithUnknownStart;
       auto processDef = [&](const std::string &name, int start) {
         bool usedAfter = liveEndWithUnknownStart.contains(name);
@@ -219,7 +219,7 @@ public:
         }
 
         if (auto *call = dynamic_cast<CallInst *>(inst)) {
-          // Even a call with no live-through values contributes a call edge.
+          // Record the call edge even when no values are live across the call.
           auto &across = liveAcrossCalls[call];
           for (const auto &[name, end] : liveEndWithUnknownStart) {
             intervals[name].crossCall = true;

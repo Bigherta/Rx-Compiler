@@ -19,8 +19,8 @@ struct ExprInfo {
   bool isPlace = false;
   bool isMutablePlace = false;
   bool isDiverge = false;
-  // A shared dereference or immutable Vec index prevents later &mut
-  // dereferences from restoring mutable access along this place path.
+  // After a shared dereference or an immutable Vec access, dereferencing
+  // a mutable reference cannot restore mutability along the same place path.
   bool mutationBlocked = false;
   ExprInfo() = default;
   ExprInfo(const Type &type, bool isDiverge, bool isPlace = false,
@@ -108,7 +108,7 @@ private:
                           bool isNegative) -> ExprInfo;
   auto analyzeBlockExpr(BlockExprNode *node,
                         Type *expected)
-      -> ExprInfo; // construct the new scope before analyze
+      -> ExprInfo; // Analyze the block in its own scope.
   auto analyzeIfExpr(IfExprNode *node, Type *expected) -> ExprInfo;
   auto analyzeLoopExpr(InfiniteLoopExprNode *node, Type *expected) -> ExprInfo;
   auto analyzeArrayExpr(ArrayExprNode *node, Type *expected) -> ExprInfo;
@@ -179,7 +179,7 @@ public:
 
   void checkItemType();
 
-  // Crate and attribute.
+  // Crate.
   virtual std::any visitCrate(CrateNode *node);
 
   // Types.

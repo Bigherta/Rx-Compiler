@@ -22,12 +22,12 @@ public:
                      Register::s4, Register::s5, Register::s6,  Register::s7,
                      Register::s8, Register::s9, Register::s10, Register::s11} {}
 
-  // LiveAnalyzer supplies nonempty intervals.
+  // LiveAnalyzer guarantees that every interval has at least one range.
   void linearScanRegisterAllocate(
       std::unordered_map<std::string, LiveInterval> &intervals,
       const std::unordered_set<std::string> &stackOnly = {}) const {
     std::deque<Register> freeRegs = registerPool;
-    // Break ties by SSA name.
+    // Use SSA names to break ties between intervals with the same start.
     std::vector<std::pair<int, std::string>> order;
     std::set<std::pair<int, std::string>> active;
     order.reserve(intervals.size());
@@ -40,7 +40,7 @@ public:
     std::sort(order.begin(), order.end());
 
     auto expireOldIntervals = [&](int start) {
-      // Live ranges are half-open: [start, end).
+      // A range [start, end) frees its register at position end.
       while (!active.empty() && active.begin()->first <= start) {
         auto expired = active.begin();
         freeRegs.push_front(*intervals.at(expired->second).regId);
@@ -64,8 +64,18 @@ public:
       if (freeRegs.empty()) {
         spillAtInterval(current);
       } else {
-        current.regId = freeRegs.front();
-        freeRegs.pop_front();
+        auto pick = freeRegs.begin();
+        if (current.crossCall) {
+          // Prefer the highest-numbered free s register over t3 through t6.
+          for (auto it = freeRegs.begin(); it != freeRegs.end(); ++it) {
+            if (*it >= Register::t3)
+              continue;
+            if (*pick >= Register::t3 || *it > *pick)
+              pick = it;
+          }
+        }
+        current.regId = *pick;
+        freeRegs.erase(pick);
       }
       if (current.regId) {
         active.emplace(current.endPoint(), name);

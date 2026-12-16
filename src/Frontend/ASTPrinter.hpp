@@ -7,7 +7,7 @@ private:
   std::string prefix = "";
 
 public:
-  // Crate and attribute.
+  // Crate and outer attributes.
   virtual std::any visitCrate(CrateNode *node) override;
 
   virtual std::any visitOuterAttribute(OuterAttributeNode *node) override;

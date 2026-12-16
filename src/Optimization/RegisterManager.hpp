@@ -116,7 +116,7 @@ public:
     }
     info.clobber = info.localClobber;
 
-    // Only the final allocation tells us which live values survived spilling.
+    // Use the final register map to exclude spilled values at each call.
     for (const auto &[call, names] : analyzer.getLiveAcrossCalls()) {
       info.callees.emplace(functionByName.at(call->calleeName));
       auto &liveRegs = info.liveAcross[call];

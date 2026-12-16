@@ -2,11 +2,11 @@
 
 #include "ASTVisitor.hpp"
 
-// Default visits do nothing and do not traverse children. Selective passes
-// override only the nodes they need; ASTVisitor remains the strict interface.
+// ASTBaseVisitor provides empty visits and leaves child traversal to each
+// pass. Implement ASTVisitor directly to require an override for every node.
 class ASTBaseVisitor : public ASTVisitor {
 public:
-  // Crate and attribute.
+  // Crate and outer attributes.
   std::any visitCrate(CrateNode *) override { return {}; }
 
   std::any visitOuterAttribute(OuterAttributeNode *) override { return {}; }

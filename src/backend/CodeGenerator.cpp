@@ -129,7 +129,7 @@ std::any CodeGenerator::visitLoadInst(LoadInst *inst) {
       } else {
         auto size = getSizeOf(*inst->loadType);
         auto alignment = getAlignmentOf(*inst->loadType);
-        const auto valueOffset = emitOperandOffset(inst->resultSSA);
+        const auto valueOffset = emitSSAOffset(inst->resultSSA);
         for (auto cursor = 0; cursor < size; cursor += alignment) {
           loadWithOffset(currentBlock->insts, ptrOffset + cursor, Register::t0,
                          Register::sp, alignment);
@@ -152,7 +152,7 @@ std::any CodeGenerator::visitLoadInst(LoadInst *inst) {
       } else {
         auto size = getSizeOf(*inst->loadType);
         auto alignment = getAlignmentOf(*inst->loadType);
-        const auto valueOffset = emitOperandOffset(inst->resultSSA);
+        const auto valueOffset = emitSSAOffset(inst->resultSSA);
         for (auto cursor = 0; cursor < size; cursor += alignment) {
           loadWithOffset(currentBlock->insts, cursor, Register::t0,
                          Register::t1, alignment);
@@ -177,7 +177,7 @@ std::any CodeGenerator::visitLoadInst(LoadInst *inst) {
     } else {
       auto size = getSizeOf(*inst->loadType);
       auto alignment = getAlignmentOf(*inst->loadType);
-      const auto valueOffset = emitOperandOffset(inst->resultSSA);
+      const auto valueOffset = emitSSAOffset(inst->resultSSA);
       for (auto cursor = 0; cursor < size; cursor += alignment) {
         loadWithOffset(currentBlock->insts, cursor, Register::t0, addrRegister,
                        alignment);
@@ -209,7 +209,7 @@ std::any CodeGenerator::visitStoreInst(StoreInst *inst) {
           auto alignment = getAlignmentOf(*inst->storeType);
           const auto &sourceSSA =
               std::get<Operand::SSA>(inst->storeValue.operand);
-          const auto sourceOffset = emitOperandOffset(sourceSSA);
+          const auto sourceOffset = emitSSAOffset(sourceSSA);
           for (auto cursor = 0; cursor < size; cursor += alignment) {
             loadWithOffset(currentBlock->insts, sourceOffset + cursor,
                            Register::t0, Register::sp, alignment);
@@ -235,7 +235,7 @@ std::any CodeGenerator::visitStoreInst(StoreInst *inst) {
           auto alignment = getAlignmentOf(*inst->storeType);
           const auto &sourceSSA =
               std::get<Operand::SSA>(inst->storeValue.operand);
-          const auto sourceOffset = emitOperandOffset(sourceSSA);
+          const auto sourceOffset = emitSSAOffset(sourceSSA);
           for (auto cursor = 0; cursor < size; cursor += alignment) {
             loadWithOffset(currentBlock->insts, sourceOffset + cursor,
                            Register::t0, Register::sp, alignment);
@@ -264,7 +264,7 @@ std::any CodeGenerator::visitStoreInst(StoreInst *inst) {
         auto alignment = getAlignmentOf(*inst->storeType);
         const auto &sourceSSA =
             std::get<Operand::SSA>(inst->storeValue.operand);
-        const auto sourceOffset = emitOperandOffset(sourceSSA);
+        const auto sourceOffset = emitSSAOffset(sourceSSA);
         for (auto cursor = 0; cursor < size; cursor += alignment) {
           loadWithOffset(currentBlock->insts, sourceOffset + cursor,
                          Register::t0, Register::sp, alignment);
@@ -417,7 +417,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     if (divisor > 0 &&
         std::has_single_bit(static_cast<std::uint32_t>(divisor))) {
       const auto shift = std::countr_zero(static_cast<std::uint32_t>(divisor));
-      // Bias negative dividends by divisor - 1 to round toward zero.
+      // Add divisor - 1 to negative dividends so the shift rounds toward zero.
       currentBlock->insts.emplace_back(
           std::make_unique<RV32IM_SraiInst>(Register::t0, 31, Register::t1));
       currentBlock->insts.emplace_back(std::make_unique<RV32IM_SrliInst>(
@@ -454,7 +454,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
       const auto shift = std::countr_zero(static_cast<std::uint32_t>(divisor));
       const auto highBits = 32 - shift;
       const auto mask = divisor - 1;
-      // Bias negative dividends by divisor - 1 to round toward zero.
+      // Add divisor - 1 to negative dividends before masking off high bits.
       currentBlock->insts.emplace_back(
           std::make_unique<RV32IM_SraiInst>(Register::t0, 31, Register::t1));
       currentBlock->insts.emplace_back(std::make_unique<RV32IM_SrliInst>(
@@ -465,7 +465,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
         currentBlock->insts.emplace_back(std::make_unique<RV32IM_AndiInst>(
             Register::t0, mask, Register::t0));
       } else {
-        // Clear the high bits when the mask cannot be encoded by andi.
+        // Use shifts to clear the high bits if the mask is too large for andi.
         currentBlock->insts.emplace_back(std::make_unique<RV32IM_SlliInst>(
             Register::t0, highBits, Register::t0));
         currentBlock->insts.emplace_back(std::make_unique<RV32IM_SrliInst>(
@@ -902,7 +902,7 @@ std::any CodeGenerator::visitCallInst(CallInst *inst) {
         break;
       }
       const auto &parameterSSA = std::get<Operand::SSA>(op.operand);
-      loadOperand(rd, emitOperandOffset(parameterSSA));
+      loadOperand(rd, emitSSAOffset(parameterSSA));
       currentBlock->insts.emplace_back(
           std::make_unique<RV32IM_AddInst>(Register::sp, rd, rd));
       break;
@@ -972,7 +972,7 @@ std::any CodeGenerator::visitCallInst(CallInst *inst) {
           break;
         }
         const auto &parameterSSA = std::get<Operand::SSA>(operand.operand);
-        loadOperand(Register::t1, emitOperandOffset(parameterSSA));
+        loadOperand(Register::t1, emitSSAOffset(parameterSSA));
         currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
             Register::t1, Register::sp, Register::t1));
         storeWithOffset(currentBlock->insts, (i - 8) << 2, Register::sp,
@@ -1043,11 +1043,11 @@ std::any CodeGenerator::visitGEPInst(GEPInst *inst) {
 }
 
 std::any CodeGenerator::visitInsertvalueInst(InsertvalueInst *inst) {
-  auto resultStartOffset = emitOperandOffset(inst->resultPtr);
+  auto resultStartOffset = emitSSAOffset(inst->resultPtr);
   if (inst->aggregatePtr.SSAName != "poison") {
     auto size = getSizeOf(*inst->aggregateType);
     auto alignment = getAlignmentOf(*inst->aggregateType);
-    auto sourceOffset = emitOperandOffset(inst->aggregatePtr);
+    auto sourceOffset = emitSSAOffset(inst->aggregatePtr);
     for (auto cursor = 0; cursor < size; cursor += alignment) {
       loadWithOffset(currentBlock->insts, sourceOffset + cursor, Register::t0,
                      Register::sp, alignment);
@@ -1070,7 +1070,7 @@ std::any CodeGenerator::visitInsertvalueInst(InsertvalueInst *inst) {
       if (auto sizeOfElement = getSizeOf(innerType); sizeOfElement > 0) {
         auto alignment = getAlignmentOf(innerType);
         const auto &sourceSSA = std::get<Operand::SSA>(value.operand);
-        const auto sourceOffset = emitOperandOffset(sourceSSA);
+        const auto sourceOffset = emitSSAOffset(sourceSSA);
         for (auto cursor = 0; cursor < sizeOfElement; cursor += alignment) {
           loadWithOffset(currentBlock->insts, sourceOffset + cursor,
                          Register::t0, Register::sp, alignment);
@@ -1116,7 +1116,7 @@ std::any CodeGenerator::visitExtractvalueInst(ExtractvalueInst *inst) {
     } else {
       if (auto sizeOfElement = getSizeOf(extractType); sizeOfElement > 0) {
         auto alignment = getAlignmentOf(extractType);
-        auto extractToOffset = emitOperandOffset(resultSSA);
+        auto extractToOffset = emitSSAOffset(resultSSA);
         for (auto cursor = 0; cursor < sizeOfElement; cursor += alignment) {
           loadWithOffset(currentBlock->insts, extractFromOffset + cursor,
                          Register::t0, Register::sp, alignment);
@@ -1126,7 +1126,7 @@ std::any CodeGenerator::visitExtractvalueInst(ExtractvalueInst *inst) {
       }
     }
   };
-  auto sourceOffset = emitOperandOffset(inst->aggregateValue);
+  auto sourceOffset = emitSSAOffset(inst->aggregateValue);
   if (inst->indexOfElements.size() == 1) {
     auto index = inst->indexOfElements.front();
     if (inst->aggregateType->kind == llvmTypeKind::Array) {
@@ -1164,6 +1164,16 @@ std::any CodeGenerator::visitCondInst(CondInst *inst) {
     loadOperand(Register::t0, cmp->leftChild);
     loadOperand(Register::t1, cmp->rightChild);
     switch (cmp->opKind) {
+    case ICmpOperator::Eq: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BeqInst>(
+          Register::t0, Register::t1, truePhiTransferName));
+      break;
+    }
+    case ICmpOperator::Ne: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BneInst>(
+          Register::t0, Register::t1, truePhiTransferName));
+      break;
+    }
     case ICmpOperator::Sgt: {
       currentBlock->insts.emplace_back(std::make_unique<RV32IM_BltInst>(
           Register::t1, Register::t0, truePhiTransferName));
@@ -1211,7 +1221,7 @@ std::any CodeGenerator::visitCondInst(CondInst *inst) {
 }
 
 std::any CodeGenerator::visitReturnInst(ReturnInst *inst) {
-  // return the value or the offset of the value
+  // Return a scalar value or the address of a nonempty aggregate in a0.
   if (inst->returnValue) {
     switch (inst->returnType->kind) {
     case llvmTypeKind::I32:
@@ -1226,7 +1236,7 @@ std::any CodeGenerator::visitReturnInst(ReturnInst *inst) {
       if (getSizeOf(*inst->returnType)) {
         const auto &returnSSA =
             std::get<Operand::SSA>(inst->returnValue->operand);
-        loadOperand(Register::a0, emitOperandOffset(returnSSA));
+        loadOperand(Register::a0, emitSSAOffset(returnSSA));
         currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
             Register::a0, Register::sp, Register::a0));
       }
@@ -1236,7 +1246,7 @@ std::any CodeGenerator::visitReturnInst(ReturnInst *inst) {
       std::unreachable();
     }
   }
-  // restore the stack frame
+  // Restore the saved return address, if any, and release the stack frame.
   if (auto size = manager.frameSize) {
     auto &currentFunction = manager.currentFunction;
     if (currentFunction->hasCall) {

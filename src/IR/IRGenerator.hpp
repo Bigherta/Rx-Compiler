@@ -620,7 +620,7 @@ public:
 
   void generateEqualFunctions();
 
-  // Crate and attribute.
+  // Crate.
   std::any visitCrate(CrateNode *node) override;
 
   // Items.

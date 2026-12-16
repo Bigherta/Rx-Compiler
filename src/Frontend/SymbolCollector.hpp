@@ -59,13 +59,13 @@ enum class FunctionKind {
 };
 
 struct ConstValue {
-  ConstExprNode *ctx = nullptr; // first pass store the AST context
+  ConstExprNode *ctx = nullptr; // Array length expression saved for evaluation.
   EvaluatedState state =
-      EvaluatedState::NotAccess; // seconde pass evaluate the constant
+      EvaluatedState::NotAccess; // Track progress during constant evaluation.
   std::variant<std::monostate, long long, bool> value =
-      std::monostate{}; // Wide enough for both signed integers and the full
-                        // 32-bit usize
-  // range.
+      std::monostate{}; // On RV32, long long can represent every integer
+                        // constant from the smallest signed i32 value
+                        // through the largest unsigned usize value.
   ConstValue() = default;
   ConstValue(ConstValue &&other) {
     ctx = std::move(other.ctx);
@@ -99,12 +99,12 @@ struct FunctionSymbol;
 
 struct Type {
   TypeKind kind;
-  position pos{}; // Source range of the type syntax; zero for synthetic types.
+  position pos{}; // Synthetic types have a zero-initialized source range.
   std::optional<std::string> structName;
   std::optional<ConstValue> arrayLen;
   std::optional<FunctionSymbol *> functionSymbol;
   std::unique_ptr<Type>
-      elementType; // for the inner type of Reference, Array, Vec or Box
+      elementType; // Inner type of a reference, array, Vec, or Box.
   Type() = default;
   explicit Type(TypeKind kind, const position &pos = {})
       : kind(kind), pos(pos) {}
@@ -144,7 +144,7 @@ struct Type {
     }
 
     switch (kind) {
-    // primative types
+    // The kind alone determines equality for primitive types.
     case TypeKind::I32:
     case TypeKind::U32:
     case TypeKind::Isize:
@@ -153,14 +153,14 @@ struct Type {
     case TypeKind::Unit:
     case TypeKind::Never:
       return true;
-    // types with inner type
+    // References, vectors, and boxes must also have matching inner types.
     case TypeKind::MutReference:
     case TypeKind::ImmutReference:
     case TypeKind::Vec:
     case TypeKind::Box:
       return elementType && other.elementType &&
              *elementType == *other.elementType;
-    // array needs to compare the length
+    // Arrays must match in both element type and evaluated length.
     case TypeKind::Array:
       return elementType && other.elementType &&
              *elementType == *other.elementType && arrayLen && other.arrayLen &&
@@ -169,7 +169,7 @@ struct Type {
              std::holds_alternative<long long>(arrayLen->value) &&
              std::holds_alternative<long long>(other.arrayLen->value) &&
              arrayLen->value == other.arrayLen->value;
-    // struct needs to compare the name
+    // Compare struct types by name.
     case TypeKind::Struct:
       return structName && other.structName && structName == other.structName;
     case TypeKind::Function:
@@ -204,13 +204,13 @@ private:
 public:
   static bool checkTypeName(const std::string &type) {
     return !typeBuiltInNames.contains(type);
-  } // confirm that the type name is not in the builtin protected names
+  } // Built-in type and trait names are reserved.
   static bool checkValueName(const std::string &value) {
     return !valueBuiltInNames.contains(value);
-  } // confirm that the value name is not in the builtin protected names
+  } // Built-in function names are reserved in the value namespace.
   static bool isValidDerive(const std::string &derive) {
     return deriveBuiltInNames.contains(derive);
-  } // confirm that the derive name is valid
+  } // Only supported built-in traits can appear in `derive`.
 };
 
 enum class symbolType {
@@ -233,7 +233,7 @@ struct StructSymbol : GlobalSymbol {
     checking,
     checked,
   };
-  std::bitset<4> outAttribute; // 4 bits represent the 4 attributes
+  std::bitset<4> outAttribute; // Requested traits in BuiltinTrait order.
   std::bitset<4> traitValid;
   std::string name;
   std::vector<std::string> layoutFields;
@@ -352,8 +352,8 @@ struct FunctionSymbol : GlobalSymbol {
         functionalType(std::move(other.functionalType)),
         returnType(std::move(other.returnType)),
         paramTypes(std::move(other.paramTypes)), receiver(other.receiver) {
-    // The function type stores a self pointer, so a moved symbol must point at
-    // its final address instead of the source object.
+    // The function type points back to its symbol. After a move, update that
+    // pointer to refer to the symbol at its new address.
     functionalType.functionSymbol = this;
     owner = other.owner;
   }

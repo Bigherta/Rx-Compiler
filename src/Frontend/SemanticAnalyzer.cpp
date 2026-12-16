@@ -582,8 +582,8 @@ void SemanticAnalyzer::analyzeConstantDecl(ConstantSymbol *constant) {
       initializerType.kind == TypeKind::Error) {
     return;
   }
-  // A constant is either bool or one of the four integers, so both sides only
-  // ever carry a kind: struct name, element type and array length stay empty.
+  // Rx constants are booleans or integers, so comparing the type kinds is
+  // enough to check that the initializer matches the declaration.
   if (declaredType.kind != initializerType.kind) {
     error.occur(node->pos, "Invalid Constant: the initializer of `" +
                                node->identifier +
@@ -618,8 +618,8 @@ void SemanticAnalyzer::analyzeConstantDecl(ConstantSymbol *constant,
     currentScope = std::move(parent);
     return;
   }
-  // A constant is either bool or one of the four integers, so both sides only
-  // ever carry a kind: struct name, element type and array length stay empty.
+  // Rx constants are booleans or integers, so comparing the type kinds is
+  // enough to check that the initializer matches the declaration.
   if (declaredType.kind != initializerType.kind) {
     error.occur(node->pos, "Invalid Constant: the initializer of `" +
                                node->identifier +
@@ -1033,7 +1033,7 @@ void SemanticAnalyzer::evaluate() {
 }
 
 void SemanticAnalyzer::checkStruct() {
-  // All struct symbols exist now, including forward declarations.
+  // All struct symbols are available, including those declared later.
   for (auto &globalSymbol : globalScopeVisitor->typeNameSpace) {
     if (auto *structSymbol =
             dynamic_cast<StructSymbol *>(globalSymbol.second.get())) {
@@ -1085,8 +1085,8 @@ void SemanticAnalyzer::checkStruct() {
       }
       for (const auto &[name, fieldType] : structSymbol->structFields) {
         const Type &typeForTraitDependency = fieldType;
-        // checkItemType has already ensured that all the named struct exists in
-        // struct entries
+        // checkItemType has already verified that every struct named in a
+        // field type exists in the symbol table.
         if (structSymbol->outAttribute.test(0)) {
           auto copyDependency =
               structSymbol->checkCopyDepend(typeForTraitDependency);
@@ -1279,7 +1279,7 @@ void SemanticAnalyzer::checkConstant() {
 }
 
 std::any SemanticAnalyzer::visitConstExpr(ConstExprNode *node) {
-  // especially designed for array length, return Type and Value
+  // Evaluate the array length and return both its type and its value.
   Type expectedType = Type(TypeKind::Usize);
   const auto &[lengthType, dependency] = analyzeConstExpr(node, &expectedType);
   if (lengthType.kind != TypeKind::Usize) {
@@ -1386,7 +1386,7 @@ std::optional<std::string> SemanticAnalyzer::getSelfName() {
 }
 
 std::any SemanticAnalyzer::visitPathInExpr(PathInExprNode *node) {
-  // Function paths use ExprSemantic; value bindings get specialized semantics.
+  // Function paths use ExprSemantic. Locals and constants retain a binding.
   node->semantic = std::make_unique<ExprSemantic>();
   const auto bindValue = [&](auto *symbol) {
     auto semantic = std::make_unique<ValuePathInExprSemantic>();
@@ -1435,8 +1435,8 @@ std::any SemanticAnalyzer::visitPathInExpr(PathInExprNode *node) {
       return ExprInfo{constant->constantType, false, false};
     }
     auto *function = globalScopeVisitor->lookupFunction(seg.pathIdentSegment);
-    // Only source-visible built-ins participate in unqualified lookup;
-    // synthesized container and clone functions remain internal.
+    // Unqualified lookup exposes only the built-ins available to Rx programs.
+    // Generated container and clone functions remain internal.
     if (!function && !BuiltInNames::checkValueName(seg.pathIdentSegment)) {
       if (auto iterator = builtinFunctions.find(seg.pathIdentSegment);
           iterator != builtinFunctions.end()) {
@@ -1444,7 +1444,7 @@ std::any SemanticAnalyzer::visitPathInExpr(PathInExprNode *node) {
       }
     }
     if (function) {
-      // A function path may carry lifetimes; they do not affect its value.
+      // Lifetime arguments do not affect which function the path names.
       Type type(TypeKind::Function);
       type.functionSymbol = function;
       return ExprInfo{type, false, false};
@@ -1548,7 +1548,7 @@ std::any SemanticAnalyzer::visitPathInExpr(PathInExprNode *node) {
       return ExprInfo{Type(TypeKind::Error), false};
     }
   } else {
-    // Lifetime arguments on a user struct are legal and have no value effect.
+    // Struct lookup accepts and ignores lifetime arguments.
     structName = typeSeg.pathIdentSegment;
   }
 
@@ -1575,7 +1575,7 @@ std::any SemanticAnalyzer::visitPathInExpr(PathInExprNode *node) {
   }
   auto *itemSymbol = iterator->second.get();
   if (auto *function = dynamic_cast<FunctionSymbol *>(itemSymbol)) {
-    // A function path may carry lifetimes; they do not affect its value.
+    // Lifetime arguments do not affect which function the path names.
     Type type(TypeKind::Function);
     type.functionSymbol = function;
     return ExprInfo{type, false, false};
@@ -1604,7 +1604,7 @@ std::any SemanticAnalyzer::visitAccessExpr(AccessExprNode *node) {
     return ExprInfo{Type(TypeKind::Error), false};
   }
   if (!structInfo.isPlace) {
-    // temporary place
+    // Treat the base value as a temporary place for field access.
     structInfo.isPlace = true;
     structInfo.isMutablePlace = !structInfo.mutationBlocked;
   }
@@ -1664,7 +1664,7 @@ std::any SemanticAnalyzer::visitCallExpr(CallExprNode *node) {
   }
   calleeSemantic->calleeSymbol = functionInfo.type.functionSymbol.value();
   auto &functionSymbol = calleeSemantic->calleeSymbol;
-  // check the params type
+  // Check the argument count before matching arguments to parameter types.
   if (functionSymbol->paramTypes.size() != node->callParams.size()) {
     error.occur(node->callee->pos, "Invalid Expression: the size of the "
                                    "parameters must match the function");
@@ -1915,7 +1915,7 @@ auto SemanticAnalyzer::analyzeBlockExpr(BlockExprNode *node, Type *expected)
     exprInfo.isDiverge |= isDiverge;
     exprInfo.isPlace = false;
     exprInfo.isMutablePlace = false;
-    // The block produces a value, not a projection of the tail's place.
+    // The block yields a value, so the tail's place restrictions end here.
     exprInfo.mutationBlocked = false;
     return exprInfo;
   } else {
@@ -1963,7 +1963,7 @@ std::any SemanticAnalyzer::visitComparisonExpr(ComparisonExprNode *node) {
     return ExprInfo{Type(TypeKind::Error), false};
   }
   const bool isDiverge = leftExprInfo.isDiverge || rightExprInfo.isDiverge;
-  // Compare reference targets after validating the original operand types.
+  // Check the original operand types before comparing their referents.
   const auto recordDereferences = [](ExprNode *expr) {
     auto &semantic = *expr->semantic;
     const Type *type = &semantic.adjustedType;
@@ -1998,7 +1998,7 @@ std::any SemanticAnalyzer::visitComparisonExpr(ComparisonExprNode *node) {
 
   auto canOrderCompare = [this](const Type &left, const Type &right) {
     if (left != right) {
-      // Only the outermost right-hand &mut T may adjust to &T.
+      // Only the right operand's outermost `&mut T` may coerce to `&T`.
       if (left.kind != TypeKind::ImmutReference ||
           right.kind != TypeKind::MutReference ||
           *left.elementType != *right.elementType) {
@@ -2247,7 +2247,7 @@ std::any SemanticAnalyzer::visitIndexExpr(IndexExprNode *node) {
     return ExprInfo{Type(TypeKind::Error), false};
   }
   if (!baseInfo.isPlace) {
-    // temporary place
+    // Treat the base value as a temporary place for indexing.
     baseInfo.isPlace = true;
     baseInfo.isMutablePlace = !baseInfo.mutationBlocked;
   }
@@ -2266,8 +2266,8 @@ std::any SemanticAnalyzer::visitIndexExpr(IndexExprNode *node) {
   if (indexInfo.type.kind == TypeKind::Error) {
     return ExprInfo{Type(TypeKind::Error), false};
   }
-  // Mutable references stored in an element cannot bypass an immutable
-  // container access.
+  // Indexing an immutable Vec blocks mutation through the resulting place,
+  // even when the element itself is a mutable reference.
   if (innerType.kind == TypeKind::Vec && !isMutablePlace) {
     mutationBlocked = true;
   }
@@ -2593,7 +2593,7 @@ std::any SemanticAnalyzer::visitMethodCallExpr(MethodCallExprNode *node) {
     return ExprInfo{Type(TypeKind::Error), false};
   }
   methodSemantic->calleeSymbol = finalFunc;
-  // check the params type
+  // Include the implicit receiver when checking the method's argument count.
   if (finalFunc->paramTypes.size() != node->callParams.size() + 1) {
     error.occur(node->callee->pos, "Invalid Expression: the size of the "
                                    "parameters must match the function");
@@ -2892,7 +2892,7 @@ bool SemanticAnalyzer::checkCoercionEnability(const Type &from, const Type &to,
 
 bool SemanticAnalyzer::checkCoercionPermission(const ExprInfo &from,
                                                const Type &to) {
-  // we assume that type check has already done
+  // The caller checks type compatibility separately from mutability.
   if (from.type.kind == TypeKind::MutReference &&
       to.kind == TypeKind::MutReference && from.mutationBlocked) {
     {
@@ -2976,7 +2976,7 @@ void SemanticAnalyzer::checkItemType() {
 
 ExprInfo SemanticAnalyzer::analyzeExpr(ExprNode *node, Type *expected) {
   auto saveSemantic = [node](ExprInfo info) {
-    // Keep specialized semantics (bindings, callees and fields) intact.
+    // Preserve the binding, callee, or field information already on the node.
     if (!node->semantic) {
       node->semantic = std::make_unique<ExprSemantic>();
     }

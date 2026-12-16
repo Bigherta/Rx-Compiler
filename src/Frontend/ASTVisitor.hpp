@@ -7,7 +7,7 @@ class ASTVisitor {
 public:
   virtual ~ASTVisitor() = default;
 
-  // Crate and attribute.
+  // Crate and outer attributes.
   virtual std::any visitCrate(CrateNode *node) = 0;
 
   virtual std::any visitOuterAttribute(OuterAttributeNode *node) = 0;

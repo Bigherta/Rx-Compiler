@@ -2,8 +2,8 @@
 
 #include "IRVisitor.hpp"
 
-// Walk functions, their blocks (in container order), and instructions by default.
-// All other visits are no-ops.
+// By default, visit each function's blocks in container order and walk the
+// instructions in each block. All other visit methods do nothing.
 class IRBaseVisitor : public IRVisitor {
 public:
   std::any visitIRModules(IRModules *modules) override {

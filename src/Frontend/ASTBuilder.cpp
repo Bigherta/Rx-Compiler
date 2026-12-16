@@ -59,7 +59,7 @@ ASTBuilder::getAssignmentOperator(RxParser::AssignmentOperatorContext *ctx) {
   } else if (ctx->SHL_ASSIGN()) {
     return AssignmentOperator::leftShiftAssignment;
   } else if (ctx->GT() && ctx->GT_SECOND() && ctx->SHR_EQ()) {
-    // >>= is represented by three pieces of one punctuation token.
+    // All three tokens must come from the same `>>=` operator.
     return AssignmentOperator::rightShiftAssignment;
   }
   throw std::logic_error("Internal AST error: unsupported assignment operator `" +
@@ -72,7 +72,7 @@ ASTBuilder::getComparisonOperator(RxParser::ComparisonExceptLtContext *ctx) {
     return ComparisonOperator::equal;
   } else if ((ctx->GT() && ctx->GE_EQ()) ||
              (ctx->GT_SECOND() && ctx->SHR_EQ())) {
-    // >= can also be the remaining pieces of >>= after a generic close.
+    // Closing a generic argument list can leave `>=` from `>>=`.
     return ComparisonOperator::greaterThanOrEqual;
   } else if (ctx->genericClose()) {
     return ComparisonOperator::greaterThan;

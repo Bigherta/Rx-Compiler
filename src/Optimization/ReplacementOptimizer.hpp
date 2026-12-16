@@ -9,7 +9,7 @@
 
 class ReplacementOptimizer : public IRBaseVisitor {
 public:
-  // Follow an acyclic SSA replacement chain and compress it to its final value.
+  // Compress the acyclic chain of SSA replacements to its final value.
   static void resolveReplacement(
       Operand &operand, std::unordered_map<std::string, Operand> &replaceMap);
 

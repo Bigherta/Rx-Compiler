@@ -67,7 +67,7 @@ int main(int argc, char **argv) {
   antlr4::ANTLRInputStream input;
   input.load(file);
 
-  // Run lexical and syntax analysis.
+  // Run lexical analysis and parse the crate.
   RxLexer lexer(&input);
   antlr4::CommonTokenStream tokens(&lexer);
   RxParser parser(&tokens);
@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
     crate->accept(&printer);
   }
 
-  // Collect symbols first; semantic analysis requires a valid symbol table.
+  // Build the symbol table before starting semantic analysis.
   SymbolCollector collector;
   crate->accept(&collector);
   if (collector.error.hasError()) {
@@ -106,35 +106,35 @@ int main(int argc, char **argv) {
 
   SemanticAnalyzer analyzer(std::move(collector));
 
-  // Evaluate constants before resolving array lengths.
+  // Evaluate constants first because array lengths can refer to them.
   analyzer.checkConstant();
   if (analyzer.error.hasError()) {
     analyzer.error.report(std::cerr);
     return 1;
   }
 
-  // Preprocess array lengths in their declaration contexts.
+  // Resolve each array length in the scope of its declaration.
   analyzer.preprocessArrayLengths();
   if (analyzer.error.hasError()) {
     analyzer.error.report(std::cerr);
     return 1;
   }
 
-  // Check the types.
+  // Resolve and check the types in item declarations.
   analyzer.checkItemType();
   if (analyzer.error.hasError()) {
     analyzer.error.report(std::cerr);
     return 1;
   }
 
-  // Check structs after resolving `Self` to its enclosing struct name.
+  // Check struct dependencies and derived traits after resolving `Self`.
   analyzer.checkStruct();
   if (analyzer.error.hasError()) {
     analyzer.error.report(std::cerr);
     return 1;
   }
 
-  // Run semantic checks.
+  // Check function bodies and record semantic information on the AST.
   crate->accept(&analyzer);
   if (analyzer.error.hasError()) {
     analyzer.error.report(std::cerr);
@@ -145,7 +145,7 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-  // Both output modes use the same IR.
+  // Build the IR shared by the LLVM printer and the RV32 code generator.
   IRModules modules(&analyzer);
   std::ofstream outputFile(outputPath);
   if (!outputFile) {

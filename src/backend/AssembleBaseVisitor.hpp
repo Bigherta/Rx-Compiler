@@ -3,7 +3,7 @@
 #include "Assemble.hpp"
 #include "AssembleVisitor.hpp"
 
-// Default visits do nothing. Override only the nodes needed by a pass.
+// Visits do nothing by default, so each pass can override only what it needs.
 class AssembleBaseVisitor : public AssembleVisitor {
 public:
   std::any visitRV32_IMAssemble(Assemble *) override { return {}; }

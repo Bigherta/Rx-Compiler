@@ -24,7 +24,7 @@ struct Adjustment {
 
 struct ExprSemantic {
   virtual ~ExprSemantic() = default;
-  // Contextually inferred type, before the enclosing checkExpr coercion.
+  // Type inferred in context before checkExpr applies any coercions.
   Type originalType{TypeKind::Error};
   Type adjustedType{TypeKind::Error};
   std::vector<Adjustment> adjustments;

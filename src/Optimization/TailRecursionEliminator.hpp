@@ -28,7 +28,7 @@ public:
           ret->returnValue == call->resultPtr) {
         sites.push_back({block.get(), call});
       }
-    } // collect the tail recursive calls.
+    } // Collect recursive calls whose results are returned directly.
     if (sites.empty()) {
       return;
     }
@@ -36,7 +36,7 @@ public:
     std::size_t callCount = 0;
     for (const auto &[name, block] : function.basicBlocks) {
       for (const auto &inst : block->insts) {
-        // conservative tail recursion elimination requires no allocation.
+        // Skip functions that allocate stack space with alloca.
         if (dynamic_cast<AllocaInst *>(inst.get())) {
           return;
         }
@@ -52,7 +52,7 @@ public:
         function.basicBlocks.emplace(entry->blockName, std::move(entry));
     function.entry = it->second.get();
 
-    // keep the old parameter names on the phis so existing uses need no edits.
+    // Reuse the parameter names for phi results so existing uses stay valid.
     for (std::size_t i = 0; i < function.paramTypes.size(); ++i) {
       auto &[type, param] = function.paramTypes[i];
       auto result = param;

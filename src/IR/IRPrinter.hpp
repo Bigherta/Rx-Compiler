@@ -91,8 +91,8 @@ public:
     }
     out << ")";
     if (isDefined) {
-      // Keep a frame pointer to avoid an LLVM 22 RV32 register scavenging
-      // failure at -O0 when passing large aggregates by value.
+      // When passing large aggregates by value at -O0, LLVM 22 can fail to
+      // scavenge a register on RV32. Keeping a frame pointer avoids this.
       out << " \"frame-pointer\"=\"all\" {\n";
       module->entry->accept(this);
       for (const auto &[name, block] : module->basicBlocks) {

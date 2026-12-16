@@ -9,7 +9,7 @@
 
 class Scope {
 private:
-  // Symbols and their types in the current scope.
+  // Each name maps to the most recent binding in this scope.
   std::unordered_map<std::string, const LocalSymbol *> members;
 
 public:

@@ -11,6 +11,8 @@ fn preserve(saved: i32, arg: i32) -> i32 {
 }
 
 fn main() {
-    println_i32(preserve(4, 2));
-    println_i32(preserve(-3, 5));
+    let first = preserve(4, 2);
+    let second = preserve(-3, 5);
+    println_i32(first);
+    println_i32(second);
 }

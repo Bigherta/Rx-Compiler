@@ -12,6 +12,8 @@ fn main() {
         let flag = get_i32() != 0;
         println_i32(((a < b) && rhs(71, flag)) as i32);
         println_i32(((a < b) || rhs(72, flag)) as i32);
+        println_i32(((a == b) && rhs(73, flag)) as i32);
+        println_i32(((a != b) || rhs(74, flag)) as i32);
         i += 1;
     }
 }

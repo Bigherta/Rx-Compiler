@@ -6,7 +6,7 @@
 class ASTBuilder {
 public:
   std::unique_ptr<CrateNode>
-  visitCrate(RxParser::CrateContext *ctx); // build the tree root
+  visitCrate(RxParser::CrateContext *ctx); // Build the root of the AST.
 private:
   std::unique_ptr<ItemNode> visitItem(RxParser::ItemContext *ctx);
 
