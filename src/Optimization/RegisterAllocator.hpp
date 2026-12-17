@@ -18,9 +18,12 @@ class LinearScanRegisterAllocator {
 public:
   LinearScanRegisterAllocator()
       : registerPool{Register::t3, Register::t4, Register::t5,  Register::t6,
+                     Register::a0, Register::a1, Register::a2,  Register::a3,
+                     Register::a4, Register::a5, Register::a6,  Register::a7,
                      Register::s0, Register::s1, Register::s2,  Register::s3,
                      Register::s4, Register::s5, Register::s6,  Register::s7,
-                     Register::s8, Register::s9, Register::s10, Register::s11} {}
+                     Register::s8, Register::s9, Register::s10, Register::s11} {
+  }
 
   // LiveAnalyzer guarantees that every interval has at least one range.
   void linearScanRegisterAllocate(

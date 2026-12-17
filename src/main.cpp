@@ -181,6 +181,7 @@ int main(int argc, char **argv) {
     for (const auto &function : modules.functions) {
       manager.allocateRegister(function.get());
     }
+    manager.generateCallingConvention();
     manager.solveSaveRegs();
 
     Assemble assembly;

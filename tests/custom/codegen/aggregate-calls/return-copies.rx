@@ -11,6 +11,16 @@ fn build(n: i32) -> [bool; 2050] {
 fn forward(n: i32) -> [bool; 2050] { build(n) }
 fn empty() -> [i32; 0] { [] }
 
+struct Pair {
+    first: i32,
+    second: i32,
+}
+
+fn swap(_unit: (), data: [i32; 2], calls: &mut i32) -> Pair {
+    *calls += 1;
+    Pair { first: data[1], second: data[0] }
+}
+
 fn report(data: &[bool; 2050], _empty: [i32; 0]) {
     let mut i: usize = 0;
     let mut count = 0;
@@ -28,4 +38,11 @@ fn main() {
     let b = forward(-n);
     report(&a, empty());
     report(&b, empty());
+
+    let mut calls = 0;
+    let pair = swap((), [n, n + 1], &mut calls);
+    swap((), [0, 0], &mut calls);
+    println_i32(pair.first);
+    println_i32(pair.second);
+    println_i32(calls);
 }

@@ -4,9 +4,11 @@
 #include "IRGenerator.hpp"
 #include "LiveAnalyzer.hpp"
 #include "RegisterAllocator.hpp"
+#include <array>
 #include <bitset>
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -69,13 +71,21 @@ public:
 struct FunctionInfo {
   std::unordered_map<std::string, Register> registerMap;
 
+  // Clobber.
   RegisterSet localClobber;
   RegisterSet clobber;
 
+  // Register information among call instructions.
   std::unordered_map<CallInst *, RegisterSet> liveAcross;
   std::unordered_map<CallInst *, RegisterSet> saveSet;
 
   std::unordered_set<FunctionModule *> callees;
+
+  // Calling convention.
+  std::vector<Location> parameters;
+  std::optional<Register> returnReg;
+  bool hasSRet = false;
+  std::size_t stackArgSize = 0;
 };
 
 class RegisterManager {
@@ -129,6 +139,73 @@ public:
     }
   }
 
+  void generateCallingConvention() {
+    for (auto &[function, info] : allocateResult) {
+      if (function->state == functionState::Declared) {
+        // Each RV32 runtime argument occupies one word.
+        static constexpr std::array argRegs{
+            Register::a0, Register::a1, Register::a2, Register::a3,
+            Register::a4, Register::a5, Register::a6, Register::a7};
+        for (std::size_t i = 0; i < function->paramTypes.size(); ++i) {
+          if (i < argRegs.size()) {
+            info.parameters.emplace_back(argRegs[i]);
+          } else {
+            info.parameters.emplace_back(info.stackArgSize);
+            info.stackArgSize += 4;
+          }
+        }
+        if (function->returnType->kind != llvmTypeKind::Void) {
+          info.returnReg = Register::a0;
+        }
+        continue;
+      }
+      const auto &result = *function->returnType;
+      const bool aggregate = result.kind == llvmTypeKind::Array ||
+                             result.kind == llvmTypeKind::Struct;
+      // The caller's result pointer precedes all explicit stack arguments.
+      info.hasSRet = aggregate && modules->layout(result).size != 0;
+      info.stackArgSize = info.hasSRet ? 4 : 0;
+      for (const auto &[type, param] : function->paramTypes) {
+        if (info.registerMap.contains(param.SSAName)) {
+          info.parameters.emplace_back(info.registerMap.at(param.SSAName));
+        } else {
+          if (modules->layout(*type).size) {
+            info.parameters.emplace_back(info.stackArgSize);
+            info.stackArgSize += 4;
+          }
+        }
+      }
+      if (!aggregate && result.kind != llvmTypeKind::Void) {
+        std::array<std::size_t, 32> frequency{};
+        for (const auto &[name, block] : function->basicBlocks) {
+          auto *ret = dynamic_cast<ReturnInst *>(block->terminator.get());
+          if (!ret || !ret->returnValue) {
+            continue;
+          }
+          auto *ssa = std::get_if<Operand::SSA>(&ret->returnValue->operand);
+          if (!ssa) {
+            continue;
+          }
+          if (auto it = info.registerMap.find(ssa->SSAName);
+              it != info.registerMap.end()) {
+            ++frequency[static_cast<std::size_t>(it->second)];
+          }
+        }
+        std::size_t maxUsedTimes = 0;
+        Register maxUsedReg = Register::t0;
+        for (std::size_t i = 0; i < 32; ++i) {
+          if (frequency[i] > maxUsedTimes) {
+            maxUsedReg = static_cast<Register>(i);
+            maxUsedTimes = frequency[i];
+          }
+        }
+        info.returnReg = maxUsedReg;
+      } else {
+        info.returnReg = std::nullopt;
+      }
+    }
+  }
+
   void solveSaveRegs() {
     while (true) {
       auto changed = false;
@@ -160,5 +237,9 @@ public:
                     Register::s8, Register::s9, Register::s10, Register::s11};
     return (info.clobber & callSaveRegs) |
            RegisterSet(std::vector{Register::ra});
+  }
+
+  auto *getFunctionByName(const std::string &name) const {
+    return functionByName.contains(name) ? functionByName.at(name) : nullptr;
   }
 };

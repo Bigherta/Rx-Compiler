@@ -66,21 +66,24 @@ private:
     }
     std::unreachable();
   }
+  void emitStackAddress(Register rd, std::size_t offset) {
+    if (offset <= 2047) {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddiInst>(
+          Register::sp, static_cast<int>(offset), rd));
+    } else {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_LiInst>(
+          Register::t2, static_cast<int>(offset)));
+      currentBlock->insts.emplace_back(
+          std::make_unique<RV32IM_AddInst>(Register::sp, Register::t2, rd));
+    }
+  }
   void loadOperand(Register rd, const Operand &operand) {
     if (std::holds_alternative<Operand::SSA>(operand.operand)) {
       const auto &name = std::get<Operand::SSA>(operand.operand).SSAName;
       if (manager.stackOffsetMap.contains(name)) {
         const auto &[tag, offset] = manager.stackOffsetMap.at(name);
         if (tag == stackTag::StackAddr) {
-          if (offset <= 2047) {
-            currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddiInst>(
-                Register::sp, static_cast<int>(offset), rd));
-          } else {
-            currentBlock->insts.emplace_back(std::make_unique<RV32IM_LiInst>(
-                Register::t2, static_cast<int>(offset)));
-            currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
-                Register::sp, Register::t2, rd));
-          }
+          emitStackAddress(rd, offset);
         } else {
           loadWithOffset(currentBlock->insts, offset, rd, Register::sp);
         }
@@ -207,8 +210,7 @@ private:
   }
 
   void emitCopy(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
-                const Location &source, const Location &target,
-                Register scratch = Register::t0) {
+                const Location &source, const Location &target) {
     if (source.getRegister() && target.getRegister()) {
       auto *sourceReg = source.getRegister();
       auto *targetReg = target.getRegister();
@@ -228,8 +230,49 @@ private:
     if (source.getOffset() && target.getOffset()) {
       auto *sourceOffset = source.getOffset();
       auto *targetOffset = target.getOffset();
-      loadWithOffset(insts, *sourceOffset, scratch, Register::sp);
-      storeWithOffset(insts, *targetOffset, Register::sp, scratch);
+      loadWithOffset(insts, *sourceOffset, Register::t0, Register::sp);
+      storeWithOffset(insts, *targetOffset, Register::sp, Register::t0);
+    }
+  }
+
+  void parallelCopy(std::unordered_map<Location, Location> &copies) {
+    std::unordered_map<Location, Location> currentStore;
+    for (const auto &[target, source] : copies) {
+      currentStore.emplace(source, source);
+    }
+    std::deque<Location> readyQueue;
+    for (const auto &[target, source] : copies) {
+      if (!currentStore.contains(target)) {
+        readyQueue.emplace_back(target);
+      }
+    }
+    while (!copies.empty()) {
+      while (!readyQueue.empty()) {
+        // Copy the value from its current location to a ready destination.
+        auto targetLocation = readyQueue.front();
+        readyQueue.pop_front();
+        auto originalSourceLocation = copies.at(targetLocation);
+        auto currentSourceLocation = currentStore.at(originalSourceLocation);
+        emitCopy(currentBlock->insts, currentSourceLocation, targetLocation);
+        // Record where later copies can find the original value.
+        currentStore.at(originalSourceLocation) = targetLocation;
+        // Remove the completed copy from the pending set.
+        copies.erase(targetLocation);
+        // Queue the old source if it is now safe to overwrite.
+        if (originalSourceLocation == currentSourceLocation &&
+            copies.contains(originalSourceLocation)) {
+          readyQueue.emplace_back(originalSourceLocation);
+        }
+      }
+      if (copies.empty()) {
+        break;
+      }
+      // Save one value in t1 to break the cycle of pending copies.
+      auto target = copies.begin()->first;
+      Location tempReg{Register::t1};
+      emitCopy(currentBlock->insts, target, tempReg);
+      currentStore.at(target) = tempReg;
+      readyQueue.emplace_back(target);
     }
   }
 
@@ -243,8 +286,7 @@ private:
       if (existAggregatePhi) {
         conservativePhiCopy(source, merge);
       } else {
-        std::unordered_map<Location, Location> original, currentStore;
-        std::deque<Location> readyQueue;
+        std::unordered_map<Location, Location> original;
         std::vector<std::pair<const Operand *, const Operand::SSA *>>
             deferredCopies;
         for (const auto &phi : merge->phis) {
@@ -262,47 +304,12 @@ private:
               if (sourceLocation != targetLocation) {
                 original.emplace(targetLocation, sourceLocation);
               }
-              currentStore.emplace(sourceLocation, sourceLocation);
             } else {
               deferredCopies.emplace_back(std::pair{&operand, &phi->resultSSA});
             }
           }
         }
-        for (const auto &[target, source] : original) {
-          if (!currentStore.contains(target)) {
-            readyQueue.emplace_back(target);
-          }
-        }
-        while (!original.empty()) {
-          while (!readyQueue.empty()) {
-            // Copy the value from its current location to a ready destination.
-            auto targetLocation = readyQueue.front();
-            readyQueue.pop_front();
-            auto originalSourceLocation = original.at(targetLocation);
-            auto currentSourceLocation =
-                currentStore.at(originalSourceLocation);
-            emitCopy(currentBlock->insts, currentSourceLocation,
-                     targetLocation);
-            // Record where later copies can find the original value.
-            currentStore.at(originalSourceLocation) = targetLocation;
-            // Remove the completed copy from the pending set.
-            original.erase(targetLocation);
-            // Queue the old source if it is now safe to overwrite.
-            if (originalSourceLocation == currentSourceLocation &&
-                original.contains(originalSourceLocation)) {
-              readyQueue.emplace_back(originalSourceLocation);
-            }
-          }
-          if (original.empty()) {
-            break;
-          }
-          // Save one value in t1 to break the cycle of pending copies.
-          auto target = original.begin()->first;
-          Location tempReg{Register::t1};
-          emitCopy(currentBlock->insts, target, tempReg);
-          currentStore.at(target) = tempReg;
-          readyQueue.emplace_back(target);
-        }
+        parallelCopy(original);
         for (const auto &[sourceOperand, targetSSA] : deferredCopies) {
           emitScalarPhiCopy(*sourceOperand, *targetSSA);
         }
@@ -399,6 +406,17 @@ private:
       }
     }
   }
+  void copyAggregate(auto &insts, const TypeModule &type, Register srcBase,
+                     std::size_t srcOffset, Register dstBase,
+                     std::size_t dstOffset) {
+    const auto layout = getLayoutOf(type);
+    for (std::size_t i = 0; i < layout.size; i += layout.alignment) {
+      loadWithOffset(insts, srcOffset + i, Register::t0, srcBase,
+                     layout.alignment);
+      storeWithOffset(insts, dstOffset + i, dstBase, Register::t0,
+                      layout.alignment);
+    }
+  }
   void receiveParameter(auto &insts, const TypeModule &type, Register rs,
                         const Operand::SSA &parameterSSA) {
     switch (type.kind) {
@@ -411,14 +429,8 @@ private:
     }
     case llvmTypeKind::Array:
     case llvmTypeKind::Struct: {
-      auto size = getSizeOf(type);
-      auto alignment = getAlignmentOf(type);
-      for (auto cursor = 0; cursor < size; cursor += alignment) {
-        auto parameterOffset = emitSSAOffset(parameterSSA);
-        loadWithOffset(insts, cursor, Register::t0, rs, alignment);
-        storeWithOffset(insts, parameterOffset + cursor, Register::sp,
-                        Register::t0, alignment);
-      }
+      copyAggregate(insts, type, rs, 0, Register::sp,
+                    emitSSAOffset(parameterSSA));
       break;
     }
     default:

@@ -15,7 +15,7 @@
     "source": "return-copies.rx",
     "stage": "codegen",
     "compilation_success": true,
-    "description": "Keep two independent large arrays across nested returns and a zero-sized return.",
+    "description": "Check nested large and zero-sized returns, then return a struct alongside a stack argument and discard a second result.",
     "io": [
       {
         "input": "return-copies.default.in",

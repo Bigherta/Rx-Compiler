@@ -141,21 +141,14 @@ void FrameManager::alignUp(std::size_t alignment) {
 
 std::any FrameManager::visitFunctionModule(FunctionModule *function) {
   currentFunction = function;
+  const auto &info = registerManager.allocateResult.at(function);
   std::size_t maxCallSize = 0;
-  for (const auto &[blockName, basicBlock] : function->basicBlocks) {
-    for (const auto &inst : basicBlock->insts) {
-      if (auto *callInst = dynamic_cast<CallInst *>(inst.get())) {
-        if (callInst->params.size() > 8) {
-          maxCallSize =
-              std::max(maxCallSize, (callInst->params.size() - 8) << 2);
-        }
-      }
-    }
+  for (auto *callee : info.callees) {
+    maxCallSize = std::max(
+        maxCallSize, registerManager.allocateResult.at(callee).stackArgSize);
   }
-  currentOffset = maxCallSize;
-  callSaveOffset = maxCallSize;
+  currentOffset = callSaveOffset = maxCallSize;
   std::size_t maxSaveCount = 0;
-  auto &info = registerManager.allocateResult.at(function);
   registerMap = info.registerMap;
   for (const auto &[call, regs] : info.saveSet) {
     maxSaveCount = std::max(maxSaveCount, regs.count());

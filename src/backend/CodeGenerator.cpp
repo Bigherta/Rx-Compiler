@@ -33,51 +33,19 @@ std::any CodeGenerator::visitFunctionModule(FunctionModule *module) {
                       Register::sp, Register::ra);
     }
   }
+  std::size_t emptyParamNum = 0;
+  auto &info = registerManager.allocateResult.at(module);
   for (auto i = 0; i < module->paramTypes.size(); ++i) {
     const auto &type = *module->paramTypes[i].first;
     const auto &param = module->paramTypes[i].second;
-    switch (i) {
-    case 0: {
-      receiveParameter(currentFunction->insts, type, Register::a0, param);
-      break;
-    }
-    case 1: {
-      receiveParameter(currentFunction->insts, type, Register::a1, param);
-      break;
-    }
-    case 2: {
-      receiveParameter(currentFunction->insts, type, Register::a2, param);
-      break;
-    }
-    case 3: {
-      receiveParameter(currentFunction->insts, type, Register::a3, param);
-      break;
-    }
-    case 4: {
-      receiveParameter(currentFunction->insts, type, Register::a4, param);
-      break;
-    }
-    case 5: {
-      receiveParameter(currentFunction->insts, type, Register::a5, param);
-      break;
-    }
-    case 6: {
-      receiveParameter(currentFunction->insts, type, Register::a6, param);
-      break;
-    }
-    case 7: {
-      receiveParameter(currentFunction->insts, type, Register::a7, param);
-      break;
-    }
-    default: {
-      if (auto layout = manager.distributeLayout(type); layout.size) {
-        loadWithOffset(currentFunction->insts,
-                       manager.frameSize + ((i - 8) << 2), Register::t1,
-                       Register::sp);
+    if (auto layout = manager.distributeLayout(type); layout.size) {
+      if (auto *offset = info.parameters[i - emptyParamNum].getOffset()) {
+        loadWithOffset(currentFunction->insts, manager.frameSize + *offset,
+                       Register::t1, Register::sp);
         receiveParameter(currentFunction->insts, type, Register::t1, param);
       }
-      break;
-    }
+    } else {
+      emptyParamNum++;
     }
   }
   module->entry->accept(this);
@@ -886,117 +854,81 @@ std::any CodeGenerator::visitCastInst(CastInst *inst) {
 }
 
 std::any CodeGenerator::visitCallInst(CallInst *inst) {
-  auto transferParameter = [&](const TypeModule &type, Register rd,
-                               const Operand &op) {
-    switch (type.kind) {
-    case llvmTypeKind::I32:
-    case llvmTypeKind::I8:
-    case llvmTypeKind::I1:
-    case llvmTypeKind::Ptr: {
-      loadOperand(rd, op);
-      break;
-    }
-    case llvmTypeKind::Array:
-    case llvmTypeKind::Struct: {
-      if (getSizeOf(type) == 0) {
-        break;
-      }
-      const auto &parameterSSA = std::get<Operand::SSA>(op.operand);
-      loadOperand(rd, emitSSAOffset(parameterSSA));
-      currentBlock->insts.emplace_back(
-          std::make_unique<RV32IM_AddInst>(Register::sp, rd, rd));
-      break;
-    }
-    default:
-      std::unreachable();
-    }
-  };
-
   const auto &saveSet = manager.getSaveSet(inst);
   auto offset = manager.callSaveOffset;
   saveSet.forEach([&](Register reg) {
-    storeWithOffset(currentBlock->insts, offset,
-                    Register::sp, reg);
+    storeWithOffset(currentBlock->insts, offset, Register::sp, reg);
     offset += 4;
   });
-
+  const auto &calleeInfo = registerManager.allocateResult.at(
+      registerManager.getFunctionByName(inst->calleeName));
+  if (calleeInfo.hasSRet) {
+    // Non-void calls retain their result SSA even when the value is discarded.
+    emitStackAddress(Register::t0, emitSSAOffset(inst->resultPtr.value()));
+    storeWithOffset(currentBlock->insts, 0, Register::sp, Register::t0);
+  }
+  std::size_t emptyParamNum = 0;
+  std::unordered_map<Location, Location> paramCopies;
+  std::vector<std::pair<const Operand *, std::size_t>> deferredCopies;
   for (auto i = 0; i < inst->params.size(); ++i) {
     const auto &[type, operand] = inst->params[i];
-    switch (i) {
-    case 0: {
-      transferParameter(*type, Register::a0, operand);
-      break;
-    }
-    case 1: {
-      transferParameter(*type, Register::a1, operand);
-      break;
-    }
-    case 2: {
-      transferParameter(*type, Register::a2, operand);
-      break;
-    }
-    case 3: {
-      transferParameter(*type, Register::a3, operand);
-      break;
-    }
-    case 4: {
-      transferParameter(*type, Register::a4, operand);
-      break;
-    }
-    case 5: {
-      transferParameter(*type, Register::a5, operand);
-      break;
-    }
-    case 6: {
-      transferParameter(*type, Register::a6, operand);
-      break;
-    }
-    case 7: {
-      transferParameter(*type, Register::a7, operand);
-      break;
-    }
-    default: {
+    if (auto layout = manager.distributeLayout(*type); layout.size) {
       switch (type->kind) {
       case llvmTypeKind::I32:
       case llvmTypeKind::I8:
       case llvmTypeKind::I1:
       case llvmTypeKind::Ptr: {
-        loadOperand(Register::t1, operand);
-        storeWithOffset(currentBlock->insts, (i - 8) << 2, Register::sp,
-                        Register::t1);
+        if (auto *ssa = std::get_if<Operand::SSA>(&operand.operand)) {
+          if (manager.stackOffsetMap.contains(ssa->SSAName) &&
+              manager.stackOffsetMap.at(ssa->SSAName).first ==
+                  stackTag::StackAddr) {
+            deferredCopies.emplace_back(&operand, i - emptyParamNum);
+          } else if (calleeInfo.parameters[i - emptyParamNum] !=
+                     emitSSALocation(*ssa)) {
+            paramCopies.emplace(calleeInfo.parameters[i - emptyParamNum],
+                                emitSSALocation(*ssa));
+          }
+        } else {
+          deferredCopies.emplace_back(&operand, i - emptyParamNum);
+        }
         break;
       }
       case llvmTypeKind::Array:
       case llvmTypeKind::Struct: {
-        if (getSizeOf(*type) == 0) {
-          break;
-        }
-        const auto &parameterSSA = std::get<Operand::SSA>(operand.operand);
-        loadOperand(Register::t1, emitSSAOffset(parameterSSA));
-        currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
-            Register::t1, Register::sp, Register::t1));
-        storeWithOffset(currentBlock->insts, (i - 8) << 2, Register::sp,
-                        Register::t1);
+        const auto &ssa = std::get<Operand::SSA>(operand.operand);
+        emitStackAddress(Register::t0, emitSSAOffset(ssa));
+        storeWithOffset(currentBlock->insts,
+                        *calleeInfo.parameters[i - emptyParamNum].getOffset(),
+                        Register::sp, Register::t0);
         break;
       }
       default:
         std::unreachable();
       }
-      break;
+    } else {
+      emptyParamNum++;
     }
+  }
+  parallelCopy(paramCopies);
+  for (const auto &[sourceOperand, index] : deferredCopies) {
+    const auto &target = calleeInfo.parameters[index];
+    if (auto *reg = target.getRegister()) {
+      loadOperand(*reg, *sourceOperand);
+    } else {
+      loadOperand(Register::t0, *sourceOperand);
+      storeWithOffset(currentBlock->insts, *target.getOffset(), Register::sp,
+                      Register::t0);
     }
   }
   currentBlock->insts.emplace_back(
       std::make_unique<RV32IM_CallInst>(getAssemblyName(inst->calleeName)));
-  if (inst->resultPtr) {
-    receiveParameter(currentBlock->insts, *inst->resultType, Register::a0,
-                     *inst->resultPtr);
+  if (inst->resultPtr && calleeInfo.returnReg) {
+    storeResult(currentBlock->insts, *inst->resultPtr, *calleeInfo.returnReg);
   }
 
   offset = manager.callSaveOffset;
   saveSet.forEach([&](Register reg) {
-    loadWithOffset(currentBlock->insts, offset,
-                    reg, Register::sp);
+    loadWithOffset(currentBlock->insts, offset, reg, Register::sp);
     offset += 4;
   });
   return {};
@@ -1221,30 +1153,16 @@ std::any CodeGenerator::visitCondInst(CondInst *inst) {
 }
 
 std::any CodeGenerator::visitReturnInst(ReturnInst *inst) {
-  // Return a scalar value or the address of a nonempty aggregate in a0.
-  if (inst->returnValue) {
-    switch (inst->returnType->kind) {
-    case llvmTypeKind::I32:
-    case llvmTypeKind::I8:
-    case llvmTypeKind::I1:
-    case llvmTypeKind::Ptr: {
-      loadOperand(Register::a0, *inst->returnValue);
-      break;
-    }
-    case llvmTypeKind::Array:
-    case llvmTypeKind::Struct: {
-      if (getSizeOf(*inst->returnType)) {
-        const auto &returnSSA =
-            std::get<Operand::SSA>(inst->returnValue->operand);
-        loadOperand(Register::a0, emitSSAOffset(returnSSA));
-        currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
-            Register::a0, Register::sp, Register::a0));
-      }
-      break;
-    }
-    default:
-      std::unreachable();
-    }
+  const auto &info = registerManager.allocateResult.at(manager.currentFunction);
+  if (info.hasSRet) {
+    // The caller's 0(sp) is frameSize(sp) until we release this frame.
+    const auto &src = std::get<Operand::SSA>(inst->returnValue.value().operand);
+    loadWithOffset(currentBlock->insts, manager.frameSize, Register::t1,
+                   Register::sp);
+    copyAggregate(currentBlock->insts, *inst->returnType, Register::sp,
+                  emitSSAOffset(src), Register::t1, 0);
+  } else if (info.returnReg && inst->returnValue) {
+    loadOperand(*info.returnReg, *inst->returnValue);
   }
   // Restore the saved return address, if any, and release the stack frame.
   if (auto size = manager.frameSize) {
