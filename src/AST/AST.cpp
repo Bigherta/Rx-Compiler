@@ -2,6 +2,27 @@
 #include "../Frontend/ASTVisitor.hpp"
 #include "../Frontend/SemanticResult.hpp"
 
+bool position::operator==(const position &other) const {
+  return startLine == other.startLine && startColumn == other.startColumn &&
+         endLine == other.endLine && endColumn == other.endColumn;
+}
+
+bool position::operator<(const position &other) const {
+  if (startLine != other.startLine) {
+    return startLine < other.startLine;
+  } else if (startColumn != other.startColumn) {
+    return startColumn < other.startColumn;
+  } else if (endLine != other.endLine) {
+    return endLine < other.endLine;
+  } else {
+    return endColumn < other.endColumn;
+  }
+}
+
+ASTNode::ASTNode(const position &pos) : pos(pos) {}
+
+ASTNode::ASTNode(position &&pos) : pos(std::move(pos)) {}
+
 TypeNode::TypeNode(const position &pos) : ASTNode(pos) {}
 
 TypeNode::TypeNode(TypeNode &&) noexcept = default;
@@ -28,9 +49,261 @@ StmtNode &StmtNode::operator=(StmtNode &&) noexcept = default;
 
 StmtNode::~StmtNode() = default;
 
+PathInExprNode::PathInExprNode(const position &pos)
+    : ExprWithoutBlockNode(pos) {
+  kind = nodeKind::PathInExpr;
+}
+
+PathInExprNode::PathInExprNode(PathInExprNode &&) noexcept = default;
+
 PathInExprNode &PathInExprNode::operator=(PathInExprNode &&) noexcept = default;
 
 PathInExprNode::~PathInExprNode() = default;
+
+GenericArg::GenericArg(std::unique_ptr<TypeNode> type)
+    : genericArgType(std::move(type)) {}
+
+UnitTypeNode::UnitTypeNode(const position &pos) : TypeNode(pos) {
+  kind = nodeKind::UnitType;
+}
+
+PathInTypeNode::PathInTypeNode(const position &pos) : TypeNode(pos) {
+  kind = nodeKind::PathInType;
+}
+
+ReferenceTypeNode::ReferenceTypeNode(const position &pos, bool isMutable,
+                                     std::unique_ptr<TypeNode> type)
+    : TypeNode(pos), isMut(isMutable), refType(std::move(type)) {
+  this->kind = nodeKind::ReferenceType;
+}
+
+OuterAttributeNode::OuterAttributeNode(const position &pos,
+                                       std::vector<Attribute> &&attributes)
+    : ASTNode(pos) {
+  outerAttributes = std::move(attributes);
+  kind = nodeKind::OuterAttribute;
+}
+
+UnitExprNode::UnitExprNode(const position &pos) : ExprWithoutBlockNode(pos) {
+  kind = nodeKind::UnitExpr;
+}
+
+LiteralExprNode::LiteralExprNode(const position &pos, const std::string &value)
+    : ExprWithoutBlockNode(pos), literalValue(value) {
+  kind = nodeKind::LiteralExpr;
+}
+
+UnaryExprNode::UnaryExprNode(const position &pos, UnaryOperator op,
+                             std::unique_ptr<ExprNode> expr)
+    : ExprWithoutBlockNode(pos), op(op), childExpr(std::move(expr)) {
+  kind = nodeKind::UnaryExpr;
+}
+
+BinaryExprNode::BinaryExprNode(const position &pos, BinaryOperator op,
+                               std::unique_ptr<ExprNode> leftExpr,
+                               std::unique_ptr<ExprNode> rightExpr)
+    : ExprWithoutBlockNode(pos), op(op), leftChildExpr(std::move(leftExpr)),
+      rightChildExpr(std::move(rightExpr)) {
+  kind = nodeKind::BinaryExpr;
+}
+
+ComparisonExprNode::ComparisonExprNode(const position &pos,
+                                       ComparisonOperator op,
+                                       std::unique_ptr<ExprNode> leftExpr,
+                                       std::unique_ptr<ExprNode> rightExpr)
+    : ExprWithoutBlockNode(pos), op(op), leftChildExpr(std::move(leftExpr)),
+      rightChildExpr(std::move(rightExpr)) {
+  kind = nodeKind::ComparisonExpr;
+}
+
+LogicExprNode::LogicExprNode(const position &pos, LogicOperator op,
+                             std::unique_ptr<ExprNode> leftExpr,
+                             std::unique_ptr<ExprNode> rightExpr)
+    : ExprWithoutBlockNode(pos), op(op), leftChildExpr(std::move(leftExpr)),
+      rightChildExpr(std::move(rightExpr)) {
+  kind = nodeKind::LogicExpr;
+}
+
+CastExprNode::CastExprNode(const position &pos, std::unique_ptr<TypeNode> type,
+                           std::unique_ptr<ExprNode> value)
+    : ExprWithoutBlockNode(pos), castType(std::move(type)),
+      castValue(std::move(value)) {
+  kind = nodeKind::CastExpr;
+}
+
+BorrowExprNode::BorrowExprNode(const position &pos, bool isMut,
+                               std::unique_ptr<ExprNode> expr)
+    : ExprWithoutBlockNode(pos), isMut(isMut), borrowExpr(std::move(expr)) {
+  kind = nodeKind::BorrowExpr;
+}
+
+DereferenceExprNode::DereferenceExprNode(const position &pos,
+                                         std::unique_ptr<ExprNode> expr)
+    : ExprWithoutBlockNode(pos), dereferenceExpr(std::move(expr)) {
+  kind = nodeKind::DereferenceExpr;
+}
+
+AssignmentExprNode::AssignmentExprNode(const position &pos,
+                                       AssignmentOperator op,
+                                       std::unique_ptr<ExprNode> leftExpr,
+                                       std::unique_ptr<ExprNode> rightExpr)
+    : ExprWithoutBlockNode(pos), leftChildExpr(std::move(leftExpr)),
+      rightChildExpr(std::move(rightExpr)), assignmentOp(op) {
+  kind = nodeKind::AssignmentExpr;
+}
+
+MagnitudeExprNode::MagnitudeExprNode(const position &pos)
+    : ExprWithoutBlockNode(pos) {
+  kind = nodeKind::MagnitudeExpr;
+}
+
+ConstExprNode::ConstExprNode(const position &pos, bool isNeg)
+    : ExprWithoutBlockNode(pos), isNegative(isNeg) {
+  kind = nodeKind::ConstExpr;
+}
+
+ArrayTypeNode::ArrayTypeNode(const position &pos,
+                             std::unique_ptr<TypeNode> param,
+                             std::unique_ptr<ConstExprNode> len)
+    : TypeNode(pos), typeParam(std::move(param)), length(std::move(len)) {
+  kind = nodeKind::ArrayType;
+}
+
+ArrayExprNode::ArrayExprNode(const position &pos) : ExprWithoutBlockNode(pos) {
+  kind = nodeKind::ArrayExpr;
+}
+
+IndexExprNode::IndexExprNode(const position &pos,
+                             std::unique_ptr<ExprNode> arrayExpr,
+                             std::unique_ptr<ExprNode> indexExpr)
+    : PostfixExprNode(pos), arrayExpr(std::move(arrayExpr)),
+      indexExpr(std::move(indexExpr)) {
+  kind = nodeKind::IndexExpr;
+}
+
+StructExprNode::StructExprNode(const position &pos,
+                               std::unique_ptr<PathInExprNode> path)
+    : ExprWithoutBlockNode(pos), path(std::move(path)) {
+  kind = nodeKind::StructExpr;
+}
+
+CallExprNode::CallExprNode(const position &pos,
+                           std::unique_ptr<ExprNode> callee)
+    : PostfixExprNode(pos), callee(std::move(callee)) {
+  kind = nodeKind::CallExpr;
+}
+
+MethodCallExprNode::MethodCallExprNode(const position &pos,
+                                       std::unique_ptr<ExprNode> callee,
+                                       PathSegment &&seg)
+    : PostfixExprNode(pos), callee(std::move(callee)),
+      callMethod(std::move(seg)) {
+  kind = nodeKind::MethodCallExpr;
+}
+
+ReturnExprNode::ReturnExprNode(const position &pos)
+    : ExprWithoutBlockNode(pos), returnValue(std::nullopt) {
+  kind = nodeKind::ReturnExpr;
+}
+
+ReturnExprNode::ReturnExprNode(const position &pos,
+                               std::unique_ptr<ExprNode> value)
+    : ExprWithoutBlockNode(pos), returnValue(std::move(value)) {
+  kind = nodeKind::ReturnExpr;
+}
+
+AccessExprNode::AccessExprNode(const position &pos,
+                               std::unique_ptr<ExprNode> obj,
+                               const std::string &name)
+    : ExprWithoutBlockNode(pos), accessObject(std::move(obj)),
+      identifier(name) {
+  kind = nodeKind::AccessExpr;
+}
+
+ContinueExprNode::ContinueExprNode(const position &pos)
+    : ExprWithoutBlockNode(pos) {
+  kind = nodeKind::ContinueExpr;
+}
+
+BreakExprNode::BreakExprNode(const position &pos)
+    : ExprWithoutBlockNode(pos), loopValue(std::make_unique<UnitExprNode>(pos)),
+      hasExplicitValue(false) {
+  kind = nodeKind::BreakExpr;
+}
+
+BreakExprNode::BreakExprNode(const position &pos,
+                             std::unique_ptr<ExprNode> value)
+    : ExprWithoutBlockNode(pos), loopValue(std::move(value)),
+      hasExplicitValue(true) {
+  kind = nodeKind::BreakExpr;
+}
+
+EmptyStmtNode::EmptyStmtNode(const position &pos) : StmtNode(pos) {
+  kind = nodeKind::EmptyStmt;
+}
+
+LetStmtNode::LetStmtNode(const position &pos, bool isMutable,
+                         std::unique_ptr<ExprNode> valueExpr)
+    : StmtNode(pos), isMut(isMutable), value(std::move(valueExpr)) {
+  kind = nodeKind::LetStmt;
+}
+
+ExpressionStmtNode::ExpressionStmtNode(const position &pos) : StmtNode(pos) {
+  kind = nodeKind::ExpressionStmt;
+}
+
+BlockExprNode::BlockExprNode(const position &pos) : ExprWithBlockNode(pos) {
+  kind = nodeKind::BlockExpr;
+}
+
+IfExprNode::IfExprNode(const position &pos, std::unique_ptr<ExprNode> cond,
+                       std::unique_ptr<BlockExprNode> body)
+    : ExprWithBlockNode(pos), conditions(std::move(cond)),
+      body(std::move(body)) {
+  elseExpr = std::nullopt;
+  elseIfExpr = std::nullopt;
+  kind = nodeKind::IfExpr;
+}
+
+InfiniteLoopExprNode::InfiniteLoopExprNode(const position &pos)
+    : ExprWithBlockNode(pos) {
+  kind = nodeKind::InfiniteLoopExpr;
+}
+
+PredicateLoopExprNode::PredicateLoopExprNode(const position &pos)
+    : ExprWithBlockNode(pos) {
+  kind = nodeKind::PredicateLoopExpr;
+}
+
+CrateNode::CrateNode(const position &pos) : ASTNode(pos) {
+  kind = nodeKind::Crate;
+}
+
+FunctionDeclItemNode::FunctionDeclItemNode(const position &pos,
+                                           const std::string &name,
+                                           std::unique_ptr<BlockExprNode> expr)
+    : ItemNode(pos), identifier(name), functionBody(std::move(expr)) {
+  kind = nodeKind::FunctionDeclItem;
+}
+
+StructDeclItemNode::StructDeclItemNode(const position &pos,
+                                       const std::string &name)
+    : ItemNode(pos), identifier(name) {
+  kind = nodeKind::StructDeclItem;
+}
+
+ConstantDeclItemNode::ConstantDeclItemNode(const position &pos,
+                                           const std::string &name,
+                                           std::unique_ptr<TypeNode> type,
+                                           std::unique_ptr<ConstExprNode> value)
+    : ItemNode(pos), identifier(name), constType(std::move(type)),
+      constValue(std::move(value)) {
+  kind = nodeKind::ConstantDeclItem;
+}
+
+ImplDeclItemNode::ImplDeclItemNode(const position &pos) : ItemNode(pos) {
+  kind = nodeKind::ImplDeclItem;
+}
 
 std::any CrateNode::accept(ASTVisitor *visitor) {
   return visitor->visitCrate(this);

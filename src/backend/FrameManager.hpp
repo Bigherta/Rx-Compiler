@@ -1,7 +1,10 @@
+#pragma once
+
 #include "Assemble.hpp"
 #include "IRBaseVisitor.hpp"
 #include "IRGenerator.hpp"
 #include "RegisterManager.hpp"
+#include <any>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -29,18 +32,10 @@ public:
   std::size_t callSaveOffset = 0;
   FunctionModule *currentFunction = nullptr;
 
-public:
-  FrameManager(const RegisterManager &registerManager)
-      : modules(registerManager.modules), registerManager(registerManager) {}
-  void clear() {
-    stackOffsetMap.clear();
-    registerMap.clear();
-    branchComparisonTable.clear();
-    currentOffset = frameSize = 0;
-  }
-  const RegisterSet &getSaveSet(CallInst *call) const {
-    return registerManager.allocateResult.at(currentFunction).saveSet.at(call);
-  }
+  FrameManager(const RegisterManager &registerManager);
+  void clear();
+  const RegisterSet &getSaveSet(CallInst *call) const;
+  // Scalar stack slots occupy one word. Aggregates keep their IR layout.
   TypeLayout distributeLayout(const TypeModule &type) const;
   void alignUp(std::size_t alignment);
   std::any visitFunctionModule(FunctionModule *) override;

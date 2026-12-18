@@ -14,12 +14,373 @@
 #include <variant>
 #include <vector>
 
+TypeModule::TypeModule(llvmTypeKind kind) : kind(kind) {}
+
+TypeModule::TypeModule(TypeModule &&other) {
+  kind = other.kind;
+  isSigned = other.isSigned;
+  length = other.length;
+  structName = other.structName;
+  innerType = std::move(other.innerType);
+}
+
+TypeModule::TypeModule(const TypeModule &other) {
+  kind = other.kind;
+  isSigned = other.isSigned;
+  length = other.length;
+  structName = other.structName;
+  if (other.innerType) {
+    innerType = std::make_unique<TypeModule>(*other.innerType);
+  } else {
+    innerType = nullptr;
+  }
+}
+
+TypeModule &TypeModule::operator=(const TypeModule &other) {
+  if (&other != this) {
+    kind = other.kind;
+    isSigned = other.isSigned;
+    length = other.length;
+    structName = other.structName;
+    if (other.innerType) {
+      innerType = std::make_unique<TypeModule>(*other.innerType);
+    } else {
+      innerType = nullptr;
+    }
+  }
+  return *(this);
+}
+
+TypeModule TypeModule::lowerType(const Type *typePtr, bool isReturnType) {
+  switch (typePtr->kind) {
+  case TypeKind::I32: {
+    auto type = TypeModule(llvmTypeKind::I32);
+    type.isSigned = true;
+    return type;
+  }
+  case TypeKind::U32: {
+    auto type = TypeModule(llvmTypeKind::I32);
+    type.isSigned = false;
+    return type;
+  }
+  case TypeKind::Isize: {
+    auto type = TypeModule(llvmTypeKind::I32);
+    type.isSigned = true;
+    return type;
+  }
+  case TypeKind::Usize: {
+    auto type = TypeModule(llvmTypeKind::I32);
+    type.isSigned = false;
+    return type;
+  }
+  case TypeKind::Bool: {
+    return TypeModule(llvmTypeKind::I8);
+  }
+  case TypeKind::Unit: {
+    if (!isReturnType) {
+      auto type = TypeModule(llvmTypeKind::Struct);
+      type.structName.emplace("builtin_Unit");
+      return type;
+    } else {
+      auto type = TypeModule(llvmTypeKind::Void);
+      return type;
+    }
+  }
+  case TypeKind::MutReference:
+  case TypeKind::ImmutReference: {
+    return TypeModule(llvmTypeKind::Ptr);
+  }
+  case TypeKind::Vec: {
+    auto type = TypeModule(llvmTypeKind::Struct);
+    type.structName.emplace("builtin_Vec");
+    return type;
+  }
+  case TypeKind::Box: {
+    return TypeModule(llvmTypeKind::Ptr);
+  }
+  case TypeKind::Array: {
+    auto type = TypeModule(llvmTypeKind::Array);
+    type.length = std::get<long long>(typePtr->arrayLen.value().value);
+    type.innerType = std::make_unique<TypeModule>(
+        lowerType(typePtr->elementType.get(), false));
+    return type;
+  }
+  case TypeKind::Struct: {
+    auto type = TypeModule(llvmTypeKind::Struct);
+    type.structName.emplace(typePtr->structName.value());
+    return type;
+  }
+  default:
+    std::unreachable();
+  }
+}
+
+StructModule::StructModule(StructSymbol *symbol) {
+  structName = symbol->name;
+  for (const auto &fieldName : symbol->layoutFields) {
+    const auto &fieldType = symbol->structFields.at(fieldName);
+    fields.emplace_back(
+        std::make_unique<TypeModule>(TypeModule::lowerType(&fieldType, false)));
+  }
+}
+
+Operand::SSA::SSA(const std::string &name) : SSAName(name) {}
+
+Operand::SSA &Operand::SSA::operator=(const std::string &name) {
+  SSAName = name;
+  return *this;
+}
+
+Operand::SSA::SSA(const Operand &operand) {
+  *this = std::get<SSA>(operand.operand);
+}
+
+Operand::Immediate::Immediate(long long value) : constValue(value) {}
+
+Operand::Immediate::Immediate(std::variant<long long, bool> &&value)
+    : constValue(value) {}
+
+int Operand::Immediate::getValue() const {
+  if (std::holds_alternative<long long>(constValue)) {
+    return static_cast<int>(std::get<long long>(constValue));
+  } else {
+    if (std::get<bool>(constValue)) {
+      return 1;
+    } else {
+      return 0;
+    }
+  }
+}
+
+Operand::Operand(long long value) : operand(Immediate(value)) {}
+
+Operand::Operand(const SSA &ssa) : operand(ssa) {}
+
+Operand::Operand(const Immediate &immediate) : operand(immediate) {}
+
+Operand::Operand(Unit unit) : operand(unit) {}
+
+Operand::Operand(Null null) : operand(null) {}
+
+bool operator==(const Operand &a, const Operand &b) {
+  if (a.operand.index() == b.operand.index()) {
+    if (a.operand.index() == 0) {
+      return std::get<Operand::SSA>(a.operand).SSAName ==
+             std::get<Operand::SSA>(b.operand).SSAName;
+    } else if (a.operand.index() == 1) {
+      const auto &leftValue = std::get<Operand::Immediate>(a.operand);
+      const auto &rightValue = std::get<Operand::Immediate>(b.operand);
+      return leftValue.constValue.index() == rightValue.constValue.index() &&
+             leftValue.getValue() == rightValue.getValue();
+    } else {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool operator!=(const Operand &a, const Operand &b) { return !(a == b); }
+
+PhiInst::PhiInst(const Operand::SSA &result, std::unique_ptr<TypeModule> &&type,
+                 std::vector<std::pair<Operand, BasicBlock *>> &&incoming)
+    : type(std::move(type)), resultSSA(result), incoming(std::move(incoming)) {}
+
+AllocaInst::AllocaInst(const Operand::SSA &ptr,
+                       std::unique_ptr<TypeModule> &&type)
+    : ptrSSA(ptr), allocaType(std::move(type)) {}
+
+LoadInst::LoadInst(std::unique_ptr<TypeModule> &&type, const Operand::SSA &ptr,
+                   const Operand::SSA &result)
+    : loadType(std::move(type)), ptrSSA(ptr), resultSSA(result) {}
+
+StoreInst::StoreInst(std::unique_ptr<TypeModule> &&type, const Operand &operand,
+                     const Operand::SSA &ptr)
+    : storeType(std::move(type)), storeValue(operand), ptrSSA(ptr) {}
+
+BinaryInst::BinaryInst(BinaryIntergerOperator kind,
+                       std::unique_ptr<TypeModule> &&type, const Operand &left,
+                       const Operand &right, const Operand::SSA &storePtr)
+    : opKind(kind), type(std::move(type)), leftChild(left), rightChild(right),
+      resultPtr(storePtr) {}
+
+ICmpInst::ICmpInst(ICmpOperator kind, std::unique_ptr<TypeModule> &&type,
+                   const Operand &left, const Operand &right,
+                   const Operand::SSA &storePtr)
+    : opKind(kind), cmpType(std::move(type)), leftChild(left),
+      rightChild(right), resultPtr(storePtr), hasSingleUse(false) {}
+
+CastInst::CastInst(CastOperator kind, std::unique_ptr<TypeModule> &&from,
+                   std::unique_ptr<TypeModule> &&to, const Operand &object,
+                   const Operand::SSA &ssa)
+    : opKind(kind), fromType(std::move(from)), toType(std::move(to)),
+      castObj(object), resultPtr(ssa) {}
+
+CallInst::CallInst(
+    std::unique_ptr<TypeModule> &&resultType, const Operand::SSA &resultPtr,
+    const std::string &calleeName,
+    std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> &&params)
+    : resultType(std::move(resultType)), resultPtr(resultPtr),
+      calleeName(calleeName), params(std::move(params)) {}
+
+CallInst::CallInst(
+    std::unique_ptr<TypeModule> &&resultType, const std::string &calleeName,
+    std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> &&params)
+    : resultType(std::move(resultType)), resultPtr(std::nullopt),
+      calleeName(calleeName), params(std::move(params)) {}
+
+GEPInst::GEPInst(const Operand::SSA &result,
+                 std::unique_ptr<TypeModule> &&objectType,
+                 const Operand::SSA &initial, std::vector<Operand> &&indices)
+    : resultPtr(result), getObjType(std::move(objectType)), initialPtr(initial),
+      indexOfElements(std::move(indices)) {}
+
+InsertvalueInst::InsertvalueInst(const Operand::SSA &result,
+                                 std::unique_ptr<TypeModule> &&aggregate,
+                                 const Operand::SSA &aggregateValue,
+                                 std::unique_ptr<TypeModule> &&elementType,
+                                 const Operand &elementValue,
+                                 std::vector<std::size_t> &&indices)
+    : resultPtr(result), aggregateType(std::move(aggregate)),
+      aggregatePtr(aggregateValue), newElementType(std::move(elementType)),
+      newElementValue(elementValue), indexOfElements(std::move(indices)) {}
+
+ExtractvalueInst::ExtractvalueInst(std::unique_ptr<TypeModule> &&extract,
+                                   const Operand::SSA &result,
+                                   std::unique_ptr<TypeModule> &&aggregate,
+                                   const Operand::SSA &aggregateValue,
+                                   std::vector<std::size_t> &&indices)
+    : extractType(std::move(extract)), resultPtr(result),
+      aggregateType(std::move(aggregate)), aggregateValue(aggregateValue),
+      indexOfElements(std::move(indices)) {}
+
+BasicBlock::BasicBlock(const std::string &name) : blockName(name) {}
+
+BrInst::BrInst(BasicBlock *jumpTarget) : jumpTarget(jumpTarget) {}
+
+CondInst::CondInst(const Operand &cond, BasicBlock *trueTarget,
+                   BasicBlock *falseTarget)
+    : cond(cond), trueTarget(trueTarget), falseTarget(falseTarget) {}
+
+ReturnInst::ReturnInst(std::unique_ptr<TypeModule> &&returnType)
+    : returnType(std::move(returnType)) {}
+
+ReturnInst::ReturnInst(std::unique_ptr<TypeModule> &&returnType,
+                       const Operand &returnValue)
+    : returnType(std::move(returnType)), returnValue(returnValue) {}
+
+FunctionModule::FunctionModule(FunctionSymbol *symbol)
+    : symbol(symbol), state(functionState::Declared),
+      functionName(symbol->mangledName),
+      returnType(std::make_unique<TypeModule>(
+          TypeModule::lowerType(&symbol->returnType, true))) {
+  paramTypes.reserve(symbol->paramTypes.size());
+  for (const auto &type : symbol->paramTypes) {
+    paramTypes.emplace_back(
+        std::make_unique<TypeModule>(TypeModule::lowerType(&type, false)),
+        Operand::SSA{});
+  }
+}
+
+FunctionModule::FunctionModule(
+    functionState state, const std::string &funcName,
+    std::unique_ptr<TypeModule> &&returnType,
+    std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>
+        &&paramTypes)
+    : state(state), functionName(funcName), returnType(std::move(returnType)),
+      paramTypes(std::move(paramTypes)) {}
+
+IRModules::IRModules(const SemanticAnalyzer *analyzer) : analyzer(analyzer) {
+  auto registerExternalFunction = [&](const std::string &name) {
+    auto *symbol = analyzer->builtinFunctions.at(name).get();
+    auto *module = functions.back().get();
+    module->symbol = symbol;
+    functionModuleMap.emplace(symbol, module);
+  };
+  functions.emplace_back(std::make_unique<FunctionModule>(
+      functionState::Declared, "get_i32",
+      std::make_unique<TypeModule>(llvmTypeKind::I32),
+      std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>()));
+  registerExternalFunction("get_i32");
+
+  std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>> printParams;
+  printParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
+                           Operand::SSA{});
+  functions.emplace_back(std::make_unique<FunctionModule>(
+      functionState::Declared, "print_i32",
+      std::make_unique<TypeModule>(llvmTypeKind::Void),
+      std::move(printParams)));
+  registerExternalFunction("print_i32");
+
+  std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>
+      printlnParams;
+  printlnParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
+                             Operand::SSA{});
+  functions.emplace_back(std::make_unique<FunctionModule>(
+      functionState::Declared, "println_i32",
+      std::make_unique<TypeModule>(llvmTypeKind::Void),
+      std::move(printlnParams)));
+  registerExternalFunction("println_i32");
+
+  std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>> allocParams;
+  allocParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
+                           Operand::SSA{});
+  allocParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
+                           Operand::SSA{});
+  functions.emplace_back(std::make_unique<FunctionModule>(
+      functionState::Declared, "__rx_alloc",
+      std::make_unique<TypeModule>(llvmTypeKind::Ptr), std::move(allocParams)));
+
+  auto builtinUnitStruct = std::make_unique<StructModule>();
+  builtinUnitStruct->structName = "builtin_Unit";
+  structs.emplace_back(std::move(builtinUnitStruct));
+  structModuleMap.emplace(structs.back()->structName, structs.back().get());
+  auto builtinVecStruct = std::make_unique<StructModule>();
+  builtinVecStruct->structName = "builtin_Vec";
+  builtinVecStruct->fields.emplace_back(
+      std::make_unique<TypeModule>(llvmTypeKind::Ptr));
+  builtinVecStruct->fields.emplace_back(
+      std::make_unique<TypeModule>(llvmTypeKind::I32));
+  builtinVecStruct->fields.emplace_back(
+      std::make_unique<TypeModule>(llvmTypeKind::I32));
+  structs.emplace_back(std::move(builtinVecStruct));
+  structModuleMap.emplace(structs.back()->structName, structs.back().get());
+  addRxItems(analyzer);
+}
+
+Operand::SSA FunctionConstextRecord::makeSSA(const std::string &name,
+                                             SSAType kind) {
+  const bool isAddress = kind == SSAType::Addr;
+  auto &counter = isAddress ? addrCounter : valueCounter;
+  return Operand::SSA{"_" + name + std::to_string(counter++) +
+                      (isAddress ? ".addr" : ".value")};
+}
+
+Operand::SSA FunctionConstextRecord::makeSSA(SSAType kind) {
+  const bool isAddress = kind == SSAType::Addr;
+  auto &counter = isAddress ? addrCounter : valueCounter;
+  return Operand::SSA{"__" + std::to_string(counter++) +
+                      (isAddress ? ".addr" : ".value")};
+}
+
+std::string FunctionConstextRecord::generateBasicBlockName() {
+  return "BasicBlock." + std::to_string(basicBlockCounter++);
+}
+
+void FunctionConstextRecord::clear() {
+  addrCounter = 0;
+  valueCounter = 0;
+  basicBlockCounter = 0;
+  localAddressMap.clear();
+}
+
+IRGenerator::IRGenerator(IRModules &modules) : modules(&modules) {}
+
 namespace helper {
 bool isSignedType(const Type &type) {
   return type.kind == TypeKind::Isize || type.kind == TypeKind::I32;
 }
 bool isBooleanType(const Type &type) { return type.kind == TypeKind::Bool; }
-}; // namespace helper
+} // namespace helper
 
 std::any IRModules::accept(IRVisitor *visitor) {
   return visitor->visitIRModules(this);
@@ -381,7 +742,6 @@ std::any IRGenerator::visitUnitExpr(UnitExprNode *) {
   return std::optional<Operand>{Operand(Operand::Unit{})};
 }
 
-// Lower constants to immediate values and local bindings to addresses.
 std::any IRGenerator::visitPathInExpr(PathInExprNode *node) {
   if (auto *value =
           dynamic_cast<ValuePathInExprSemantic *>(node->semantic.get())) {
@@ -1125,11 +1485,11 @@ std::any IRGenerator::visitCastExpr(CastExprNode *node) {
 
 std::any IRGenerator::visitBorrowExpr(BorrowExprNode *node) {
   return emitPlace(node->borrowExpr.get());
-} // Borrowing yields the address of the borrowed place.
+}
 
 std::any IRGenerator::visitDereferenceExpr(DereferenceExprNode *node) {
   return emitValue(node->dereferenceExpr.get());
-} // The pointer value is the address of the dereferenced place.
+}
 
 std::any IRGenerator::visitAssignmentExpr(AssignmentExprNode *node) {
   auto rightOperand = emitValue(node->rightChildExpr.get());

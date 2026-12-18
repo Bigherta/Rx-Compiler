@@ -4,7 +4,34 @@
 #include <bit>
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <variant>
+
+bool ReplacementOptimizer::canBeReplaced(Operand &operand) {
+  return std::any_cast<bool>(visitOperand(&operand));
+}
+
+void ReplacementOptimizer::replace(Operand &operand) {
+  resolveReplacement(operand, replaceMap);
+  stateChanged.set();
+}
+
+bool ReplacementOptimizer::isConstant(Operand &operand) {
+  return std::holds_alternative<Operand::Immediate>(operand.operand);
+}
+
+void ReplacementOptimizer::registerReplaceMap(const std::string &ssaName,
+                                              Operand operand) {
+  if (replaceMap.contains(ssaName)) {
+    return;
+  }
+  resolveReplacement(operand, replaceMap);
+  if (const auto *ssa = std::get_if<Operand::SSA>(&operand.operand);
+      ssa && ssa->SSAName == ssaName) {
+    return;
+  }
+  replaceMap.emplace(ssaName, std::move(operand));
+}
 
 std::any ReplacementOptimizer::visitFunctionModule(FunctionModule *module) {
   auto originSize = replaceMap.size();

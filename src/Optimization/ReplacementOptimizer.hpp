@@ -3,9 +3,8 @@
 #include "IRGenerator.hpp"
 #include <any>
 #include <bitset>
+#include <string>
 #include <unordered_map>
-#include <utility>
-#include <variant>
 
 class ReplacementOptimizer : public IRBaseVisitor {
 public:
@@ -25,31 +24,14 @@ public:
   std::any visitCondInst(CondInst *) override;
   std::any visitGEPInst(GEPInst *) override;
   std::any visitInsertvalueInst(InsertvalueInst *) override;
-  std::any visitPhiInst(PhiInst* inst) override;
+  std::any visitPhiInst(PhiInst *inst) override;
 
 private:
   std::bitset<1> stateChanged;
   std::unordered_map<std::string, Operand> replaceMap;
   std::unordered_map<std::string, CastInst *> zextDefs;
-  bool canBeReplaced(Operand &operand) {
-    return std::any_cast<bool>(visitOperand(&operand));
-  }
-  void replace(Operand &operand) {
-    resolveReplacement(operand, replaceMap);
-    stateChanged.set();
-  }
-  bool isConstant(Operand &operand) {
-    return std::holds_alternative<Operand::Immediate>(operand.operand);
-  }
-  void registerReplaceMap(const std::string &ssaName, Operand operand) {
-    if (replaceMap.contains(ssaName)) {
-      return;
-    }
-    resolveReplacement(operand, replaceMap);
-    if (const auto *ssa = std::get_if<Operand::SSA>(&operand.operand);
-        ssa && ssa->SSAName == ssaName) {
-      return;
-    }
-    replaceMap.emplace(ssaName, std::move(operand));
-  }
+  bool canBeReplaced(Operand &operand);
+  void replace(Operand &operand);
+  bool isConstant(Operand &operand);
+  void registerReplaceMap(const std::string &ssaName, Operand operand);
 };

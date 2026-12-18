@@ -3,6 +3,20 @@
 #include <algorithm>
 #include <cstddef>
 
+FrameManager::FrameManager(const RegisterManager &registerManager)
+    : modules(registerManager.modules), registerManager(registerManager) {}
+
+void FrameManager::clear() {
+  stackOffsetMap.clear();
+  registerMap.clear();
+  branchComparisonTable.clear();
+  currentOffset = frameSize = 0;
+}
+
+const RegisterSet &FrameManager::getSaveSet(CallInst *call) const {
+  return registerManager.allocateResult.at(currentFunction).saveSet.at(call);
+}
+
 std::any FrameManager::visitPhiInst(PhiInst *inst) {
   if (registerMap.contains(inst->resultSSA.SSAName)) {
     return {};
@@ -180,10 +194,11 @@ std::any FrameManager::visitFunctionModule(FunctionModule *function) {
   alignUp(4);
   phiStartOffset = currentOffset;
   currentOffset += maxPhiSize;
+  // Reserve a stack slot for the return address (ra).
   if (function->hasCall) {
     alignUp(4);
     currentOffset += 4;
-  } // Reserve a stack slot for the return address (ra).
+  }
   frameSize = ((currentOffset + 15) >> 4) << 4;
   return {};
 }

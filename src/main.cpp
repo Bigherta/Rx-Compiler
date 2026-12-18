@@ -2,6 +2,7 @@
 #include "ASTPrinter.hpp"
 #include "IR/IRGenerator.hpp"
 #include "IR/IRPrinter.hpp"
+#include "InstructionEliminator.hpp"
 #include "Optimization/CFGOptimizer.hpp"
 #include "Optimization/DCEOptimizer.hpp"
 #include "Optimization/Mem2RegPromoter.hpp"
@@ -188,6 +189,9 @@ int main(int argc, char **argv) {
     CodeGenerator codegen(assembly, manager);
     codegen.generateWrapperMainFunction();
     modules.accept(&codegen);
+
+    InstructionEliminator optimizer;
+    assembly.accept(&optimizer);
 
     AssemblePrinter printer(outputFile);
     assembly.accept(&printer);

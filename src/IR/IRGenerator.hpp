@@ -14,6 +14,11 @@
 #include <variant>
 #include <vector>
 
+namespace helper {
+bool isSignedType(const Type &type);
+bool isBooleanType(const Type &type);
+} // namespace helper
+
 enum class llvmTypeKind {
   I32,
   I8,
@@ -37,103 +42,13 @@ struct TypeModule : public Module {
   std::optional<std::size_t> length = std::nullopt;
   std::optional<std::string> structName = std::nullopt;
   std::unique_ptr<TypeModule> innerType = nullptr;
-  TypeModule(llvmTypeKind kind) : kind(kind) {}
-  TypeModule(TypeModule &&other) {
-    kind = other.kind;
-    isSigned = other.isSigned;
-    length = other.length;
-    structName = other.structName;
-    innerType = std::move(other.innerType);
-  }
-  TypeModule(const TypeModule &other) {
-    kind = other.kind;
-    isSigned = other.isSigned;
-    length = other.length;
-    structName = other.structName;
-    if (other.innerType) {
-      innerType = std::make_unique<TypeModule>(*other.innerType);
-    } else {
-      innerType = nullptr;
-    }
-  }
-  TypeModule &operator=(const TypeModule &other) {
-    if (&other != this) {
-      kind = other.kind;
-      isSigned = other.isSigned;
-      length = other.length;
-      structName = other.structName;
-      if (other.innerType) {
-        innerType = std::make_unique<TypeModule>(*other.innerType);
-      } else {
-        innerType = nullptr;
-      }
-    }
-    return *(this);
-  }
+  TypeModule(llvmTypeKind kind);
+  TypeModule(TypeModule &&other);
+  TypeModule(const TypeModule &other);
+  TypeModule &operator=(const TypeModule &other);
   std::any accept(IRVisitor *visitor) override;
-  static TypeModule lowerType(const Type *typePtr, bool isReturnType) {
-    switch (typePtr->kind) {
-    case TypeKind::I32: {
-      auto type = TypeModule(llvmTypeKind::I32);
-      type.isSigned = true;
-      return type;
-    }
-    case TypeKind::U32: {
-      auto type = TypeModule(llvmTypeKind::I32);
-      type.isSigned = false;
-      return type;
-    }
-    case TypeKind::Isize: {
-      auto type = TypeModule(llvmTypeKind::I32);
-      type.isSigned = true;
-      return type;
-    }
-    case TypeKind::Usize: {
-      auto type = TypeModule(llvmTypeKind::I32);
-      type.isSigned = false;
-      return type;
-    }
-    case TypeKind::Bool: {
-      return TypeModule(llvmTypeKind::I8);
-    }
-    case TypeKind::Unit: {
-      if (!isReturnType) {
-        auto type = TypeModule(llvmTypeKind::Struct);
-        type.structName.emplace("builtin_Unit");
-        return type;
-      } else {
-        auto type = TypeModule(llvmTypeKind::Void);
-        return type;
-      }
-    }
-    case TypeKind::MutReference:
-    case TypeKind::ImmutReference: {
-      return TypeModule(llvmTypeKind::Ptr);
-    }
-    case TypeKind::Vec: {
-      auto type = TypeModule(llvmTypeKind::Struct);
-      type.structName.emplace("builtin_Vec");
-      return type;
-    }
-    case TypeKind::Box: {
-      return TypeModule(llvmTypeKind::Ptr);
-    }
-    case TypeKind::Array: {
-      auto type = TypeModule(llvmTypeKind::Array);
-      type.length = std::get<long long>(typePtr->arrayLen.value().value);
-      type.innerType = std::make_unique<TypeModule>(
-          lowerType(typePtr->elementType.get(), false));
-      return type;
-    }
-    case TypeKind::Struct: {
-      auto type = TypeModule(llvmTypeKind::Struct);
-      type.structName.emplace(typePtr->structName.value());
-      return type;
-    }
-    default:
-      std::unreachable();
-    }
-  }
+  // Lower an Rx type for RV32. Unit becomes void only in return position.
+  static TypeModule lowerType(const Type *typePtr, bool isReturnType);
 };
 
 struct TypeLayout {
@@ -146,14 +61,7 @@ struct StructModule : public Module {
   std::string structName;
   std::vector<std::unique_ptr<TypeModule>> fields;
   StructModule() = default;
-  StructModule(StructSymbol *symbol) {
-    structName = symbol->name;
-    for (const auto &fieldName : symbol->layoutFields) {
-      const auto &fieldType = symbol->structFields.at(fieldName);
-      fields.emplace_back(std::make_unique<TypeModule>(
-          TypeModule::lowerType(&fieldType, false)));
-    }
-  }
+  StructModule(StructSymbol *symbol);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -161,56 +69,26 @@ struct Operand {
   struct SSA {
     std::string SSAName;
     SSA() = default;
-    SSA(const std::string &name) : SSAName(name) {}
-    SSA &operator=(const std::string &name) {
-      SSAName = name;
-      return *this;
-    }
-    SSA(const Operand &operand) { *this = std::get<SSA>(operand.operand); }
+    SSA(const std::string &name);
+    SSA &operator=(const std::string &name);
+    SSA(const Operand &operand);
   };
   struct Immediate {
     std::variant<long long, bool> constValue;
-    Immediate(long long value) : constValue(value) {}
-    Immediate(std::variant<long long, bool> &&value) : constValue(value) {}
-    int getValue() const {
-      if (std::holds_alternative<long long>(constValue)) {
-        return static_cast<int>(std::get<long long>(constValue));
-      } else {
-        if (std::get<bool>(constValue)) {
-          return 1;
-        } else {
-          return 0;
-        }
-      }
-    }
+    Immediate(long long value);
+    Immediate(std::variant<long long, bool> &&value);
+    int getValue() const;
   };
   struct Unit {};
   struct Null {};
   std::variant<SSA, Immediate, Unit, Null> operand;
-  Operand(long long value) : operand(Immediate(value)) {}
-  Operand(const SSA &ssa) : operand(ssa) {};
-  Operand(const Immediate &immediate) : operand(immediate) {};
-  Operand(Unit unit) : operand(unit) {};
-  Operand(Null null) : operand(null) {};
-  friend bool operator==(const Operand &a, const Operand &b) {
-    if (a.operand.index() == b.operand.index()) {
-      if (a.operand.index() == 0) {
-        return std::get<SSA>(a.operand).SSAName ==
-               std::get<SSA>(b.operand).SSAName;
-      } else if (a.operand.index() == 1) {
-        const auto &leftValue = std::get<Immediate>(a.operand);
-        const auto &rightValue = std::get<Immediate>(b.operand);
-        return leftValue.constValue.index() == rightValue.constValue.index() &&
-               leftValue.getValue() == rightValue.getValue();
-      } else {
-        return true;
-      }
-    }
-    return false;
-  }
-  friend bool operator!=(const Operand &a, const Operand &b) {
-    return !(a == b);
-  }
+  Operand(long long value);
+  Operand(const SSA &ssa);
+  Operand(const Immediate &immediate);
+  Operand(Unit unit);
+  Operand(Null null);
+  friend bool operator==(const Operand &a, const Operand &b);
+  friend bool operator!=(const Operand &a, const Operand &b);
   std::any accept(IRVisitor *visitor);
 };
 
@@ -227,17 +105,14 @@ struct PhiInst : public Instruction {
   Operand::SSA resultSSA;
   std::vector<std::pair<Operand, BasicBlock *>> incoming;
   PhiInst(const Operand::SSA &result, std::unique_ptr<TypeModule> &&type,
-          std::vector<std::pair<Operand, BasicBlock *>> &&incoming)
-      : type(std::move(type)), resultSSA(result),
-        incoming(std::move(incoming)) {}
+          std::vector<std::pair<Operand, BasicBlock *>> &&incoming);
   std::any accept(IRVisitor *visitor) override;
 };
 
 struct AllocaInst : public Instruction {
   Operand::SSA ptrSSA;
   std::unique_ptr<TypeModule> allocaType;
-  AllocaInst(const Operand::SSA &ptr, std::unique_ptr<TypeModule> &&type)
-      : ptrSSA(ptr), allocaType(std::move(type)) {}
+  AllocaInst(const Operand::SSA &ptr, std::unique_ptr<TypeModule> &&type);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -246,8 +121,7 @@ struct LoadInst : public Instruction {
   Operand::SSA ptrSSA;
   Operand::SSA resultSSA;
   LoadInst(std::unique_ptr<TypeModule> &&type, const Operand::SSA &ptr,
-           const Operand::SSA &result)
-      : loadType(std::move(type)), ptrSSA(ptr), resultSSA(result) {}
+           const Operand::SSA &result);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -257,8 +131,7 @@ struct StoreInst : public Instruction {
   Operand::SSA ptrSSA;
   std::any accept(IRVisitor *visitor) override;
   StoreInst(std::unique_ptr<TypeModule> &&type, const Operand &operand,
-            const Operand::SSA &ptr)
-      : storeType(std::move(type)), storeValue(operand), ptrSSA(ptr) {}
+            const Operand::SSA &ptr);
 };
 
 enum class BinaryIntergerOperator {
@@ -284,9 +157,7 @@ struct BinaryInst : public Instruction {
   Operand::SSA resultPtr;
   explicit BinaryInst(BinaryIntergerOperator kind,
                       std::unique_ptr<TypeModule> &&type, const Operand &left,
-                      const Operand &right, const Operand::SSA &storePtr)
-      : opKind(kind), type(std::move(type)), leftChild(left), rightChild(right),
-        resultPtr(storePtr) {}
+                      const Operand &right, const Operand::SSA &storePtr);
   std::any accept(IRVisitor *visitor) override;
 };
 enum class ICmpOperator {
@@ -310,9 +181,7 @@ struct ICmpInst : public Instruction {
   bool hasSingleUse;
   explicit ICmpInst(ICmpOperator kind, std::unique_ptr<TypeModule> &&type,
                     const Operand &left, const Operand &right,
-                    const Operand::SSA &storePtr)
-      : opKind(kind), cmpType(std::move(type)), leftChild(left),
-        rightChild(right), resultPtr(storePtr), hasSingleUse(false) {}
+                    const Operand::SSA &storePtr);
   std::any accept(IRVisitor *visitor) override;
 };
 enum class CastOperator {
@@ -327,9 +196,7 @@ struct CastInst : public Instruction {
   Operand::SSA resultPtr;
   explicit CastInst(CastOperator kind, std::unique_ptr<TypeModule> &&from,
                     std::unique_ptr<TypeModule> &&to, const Operand &object,
-                    const Operand::SSA &ssa)
-      : opKind(kind), fromType(std::move(from)), toType(std::move(to)),
-        castObj(object), resultPtr(ssa) {}
+                    const Operand::SSA &ssa);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -341,14 +208,10 @@ struct CallInst : public Instruction {
   explicit CallInst(
       std::unique_ptr<TypeModule> &&resultType, const Operand::SSA &resultPtr,
       const std::string &calleeName,
-      std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> &&params)
-      : resultType(std::move(resultType)), resultPtr(resultPtr),
-        calleeName(calleeName), params(std::move(params)) {}
+      std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> &&params);
   explicit CallInst(
       std::unique_ptr<TypeModule> &&resultType, const std::string &calleeName,
-      std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> &&params)
-      : resultType(std::move(resultType)), resultPtr(std::nullopt),
-        calleeName(calleeName), params(std::move(params)) {}
+      std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> &&params);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -358,9 +221,7 @@ struct GEPInst : public Instruction {
   Operand::SSA initialPtr;
   std::vector<Operand> indexOfElements;
   GEPInst(const Operand::SSA &result, std::unique_ptr<TypeModule> &&objectType,
-          const Operand::SSA &initial, std::vector<Operand> &&indices)
-      : resultPtr(result), getObjType(std::move(objectType)),
-        initialPtr(initial), indexOfElements(std::move(indices)) {}
+          const Operand::SSA &initial, std::vector<Operand> &&indices);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -376,10 +237,7 @@ struct InsertvalueInst : public Instruction {
                   const Operand::SSA &aggregateValue,
                   std::unique_ptr<TypeModule> &&elementType,
                   const Operand &elementValue,
-                  std::vector<std::size_t> &&indices)
-      : resultPtr(result), aggregateType(std::move(aggregate)),
-        aggregatePtr(aggregateValue), newElementType(std::move(elementType)),
-        newElementValue(elementValue), indexOfElements(std::move(indices)) {}
+                  std::vector<std::size_t> &&indices);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -393,10 +251,7 @@ struct ExtractvalueInst : public Instruction {
                    const Operand::SSA &result,
                    std::unique_ptr<TypeModule> &&aggregate,
                    const Operand::SSA &aggregateValue,
-                   std::vector<std::size_t> &&indices)
-      : extractType(std::move(extract)), resultPtr(result),
-        aggregateType(std::move(aggregate)), aggregateValue(aggregateValue),
-        indexOfElements(std::move(indices)) {}
+                   std::vector<std::size_t> &&indices);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -411,13 +266,13 @@ struct BasicBlock {
   std::unique_ptr<Terminator> terminator;
   std::vector<BasicBlock *> predecessors;
   std::vector<BasicBlock *> successors;
-  explicit BasicBlock(const std::string &name) : blockName(name) {}
+  explicit BasicBlock(const std::string &name);
   std::any accept(IRVisitor *visitor);
 };
 
 struct BrInst : Terminator {
   BasicBlock *jumpTarget;
-  explicit BrInst(BasicBlock *jumpTarget) : jumpTarget(jumpTarget) {}
+  explicit BrInst(BasicBlock *jumpTarget);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -425,8 +280,8 @@ struct CondInst : Terminator {
   Operand cond;
   BasicBlock *trueTarget;
   BasicBlock *falseTarget;
-  CondInst(const Operand &cond, BasicBlock *trueTarget, BasicBlock *falseTarget)
-      : cond(cond), trueTarget(trueTarget), falseTarget(falseTarget) {}
+  CondInst(const Operand &cond, BasicBlock *trueTarget,
+           BasicBlock *falseTarget);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -434,11 +289,9 @@ struct ReturnInst : Terminator {
   std::unique_ptr<TypeModule> returnType;
   std::optional<Operand> returnValue;
   std::any accept(IRVisitor *visitor) override;
-  ReturnInst(std::unique_ptr<TypeModule> &&returnType)
-      : returnType(std::move(returnType)) {}
+  ReturnInst(std::unique_ptr<TypeModule> &&returnType);
   ReturnInst(std::unique_ptr<TypeModule> &&returnType,
-             const Operand &returnValue)
-      : returnType(std::move(returnType)), returnValue(returnValue) {}
+             const Operand &returnValue);
 };
 
 enum class functionState {
@@ -454,25 +307,12 @@ struct FunctionModule : public Module {
   std::unordered_map<std::string, std::unique_ptr<BasicBlock>> basicBlocks;
   BasicBlock *entry = nullptr;
   bool hasCall = false;
-  FunctionModule(FunctionSymbol *symbol)
-      : symbol(symbol), state(functionState::Declared),
-        functionName(symbol->mangledName),
-        returnType(std::make_unique<TypeModule>(
-            TypeModule::lowerType(&symbol->returnType, true))) {
-    paramTypes.reserve(symbol->paramTypes.size());
-    for (const auto &type : symbol->paramTypes) {
-      paramTypes.emplace_back(
-          std::make_unique<TypeModule>(TypeModule::lowerType(&type, false)),
-          Operand::SSA{});
-    }
-  }
+  FunctionModule(FunctionSymbol *symbol);
   FunctionModule(
       functionState state, const std::string &funcName,
       std::unique_ptr<TypeModule> &&returnType,
       std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>
-          &&paramTypes)
-      : state(state), functionName(funcName), returnType(std::move(returnType)),
-        paramTypes(std::move(paramTypes)) {}
+          &&paramTypes);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -486,66 +326,7 @@ struct IRModules : public Module {
       functionModuleMap;
   const SemanticAnalyzer *analyzer;
   std::any accept(IRVisitor *visitor) override;
-  IRModules(const SemanticAnalyzer *analyzer) : analyzer(analyzer) {
-    auto registerExternalFunction = [&](const std::string &name) {
-      auto *symbol = analyzer->builtinFunctions.at(name).get();
-      auto *module = functions.back().get();
-      module->symbol = symbol;
-      functionModuleMap.emplace(symbol, module);
-    };
-    functions.emplace_back(std::make_unique<FunctionModule>(
-        functionState::Declared, "get_i32",
-        std::make_unique<TypeModule>(llvmTypeKind::I32),
-        std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>()));
-    registerExternalFunction("get_i32");
-
-    std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>
-        printParams;
-    printParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
-                             Operand::SSA{});
-    functions.emplace_back(std::make_unique<FunctionModule>(
-        functionState::Declared, "print_i32",
-        std::make_unique<TypeModule>(llvmTypeKind::Void),
-        std::move(printParams)));
-    registerExternalFunction("print_i32");
-
-    std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>
-        printlnParams;
-    printlnParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
-                               Operand::SSA{});
-    functions.emplace_back(std::make_unique<FunctionModule>(
-        functionState::Declared, "println_i32",
-        std::make_unique<TypeModule>(llvmTypeKind::Void),
-        std::move(printlnParams)));
-    registerExternalFunction("println_i32");
-
-    std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>
-        allocParams;
-    allocParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
-                             Operand::SSA{});
-    allocParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
-                             Operand::SSA{});
-    functions.emplace_back(std::make_unique<FunctionModule>(
-        functionState::Declared, "__rx_alloc",
-        std::make_unique<TypeModule>(llvmTypeKind::Ptr),
-        std::move(allocParams)));
-
-    auto builtinUnitStruct = std::make_unique<StructModule>();
-    builtinUnitStruct->structName = "builtin_Unit";
-    structs.emplace_back(std::move(builtinUnitStruct));
-    structModuleMap.emplace(structs.back()->structName, structs.back().get());
-    auto builtinVecStruct = std::make_unique<StructModule>();
-    builtinVecStruct->structName = "builtin_Vec";
-    builtinVecStruct->fields.emplace_back(
-        std::make_unique<TypeModule>(llvmTypeKind::Ptr));
-    builtinVecStruct->fields.emplace_back(
-        std::make_unique<TypeModule>(llvmTypeKind::I32));
-    builtinVecStruct->fields.emplace_back(
-        std::make_unique<TypeModule>(llvmTypeKind::I32));
-    structs.emplace_back(std::move(builtinVecStruct));
-    structModuleMap.emplace(structs.back()->structName, structs.back().get());
-    addRxItems(analyzer);
-  }
+  IRModules(const SemanticAnalyzer *analyzer);
   void addRxItems(const SemanticAnalyzer *);
   TypeLayout layout(const TypeModule &type);
 };
@@ -561,27 +342,10 @@ struct FunctionConstextRecord {
   std::size_t basicBlockCounter = 0;
   std::unordered_map<const LocalSymbol *, Operand::SSA> localAddressMap;
   FunctionConstextRecord() = default;
-  Operand::SSA makeSSA(const std::string &name, SSAType kind) {
-    const bool isAddress = kind == SSAType::Addr;
-    auto &counter = isAddress ? addrCounter : valueCounter;
-    return Operand::SSA{"_" + name + std::to_string(counter++) +
-                        (isAddress ? ".addr" : ".value")};
-  }
-  Operand::SSA makeSSA(SSAType kind) {
-    const bool isAddress = kind == SSAType::Addr;
-    auto &counter = isAddress ? addrCounter : valueCounter;
-    return Operand::SSA{"__" + std::to_string(counter++) +
-                        (isAddress ? ".addr" : ".value")};
-  }
-  std::string generateBasicBlockName() {
-    return "BasicBlock." + std::to_string(basicBlockCounter++);
-  }
-  void clear() {
-    addrCounter = 0;
-    valueCounter = 0;
-    basicBlockCounter = 0;
-    localAddressMap.clear();
-  }
+  Operand::SSA makeSSA(const std::string &name, SSAType kind);
+  Operand::SSA makeSSA(SSAType kind);
+  std::string generateBasicBlockName();
+  void clear();
 };
 
 struct LoopContextRecord {
@@ -602,6 +366,8 @@ private:
   FunctionModule *getOrCreateFunction(FunctionSymbol *symbol);
   void beginFunction(FunctionModule *module,
                      const std::vector<std::string> &parameterNames);
+  // Return the adjusted value or place address. A diverging expression
+  // produces no operand.
   std::optional<Operand> emitValue(ExprNode *);
   std::optional<Operand> emitPlace(ExprNode *);
   Operand::SSA emitAlloc(const Operand &size, const Operand &alignment);
@@ -614,7 +380,7 @@ private:
                       std::vector<std::pair<Operand, BasicBlock *>> *);
 
 public:
-  explicit IRGenerator(IRModules &modules) : modules(&modules) {}
+  explicit IRGenerator(IRModules &modules);
 
   void generateBuiltinFunctions();
 
@@ -638,6 +404,7 @@ public:
   // Expressions without blocks.
   std::any visitUnitExpr(UnitExprNode *node) override;
 
+  // Lower constants to immediate values and local bindings to addresses.
   std::any visitPathInExpr(PathInExprNode *node) override;
 
   std::any visitLiteralExpr(LiteralExprNode *node) override;
@@ -652,8 +419,10 @@ public:
 
   std::any visitCastExpr(CastExprNode *node) override;
 
+  // Borrowing yields the address of the borrowed place.
   std::any visitBorrowExpr(BorrowExprNode *node) override;
 
+  // The pointer value is the address of the dereferenced place.
   std::any visitDereferenceExpr(DereferenceExprNode *node) override;
 
   std::any visitAssignmentExpr(AssignmentExprNode *node) override;

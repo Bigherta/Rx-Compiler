@@ -5,8 +5,275 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <ostream>
 #include <utility>
 #include <vector>
+
+ConstValue::ConstValue(ConstValue &&other) {
+  ctx = std::move(other.ctx);
+  state = other.state;
+  value = other.value;
+}
+
+ConstValue::ConstValue(const ConstValue &other) {
+  ctx = other.ctx;
+  state = other.state;
+  value = other.value;
+}
+
+ConstValue &ConstValue::operator=(const ConstValue &other) {
+  if (this != &other) {
+    ctx = other.ctx;
+    state = other.state;
+    value = other.value;
+  }
+  return *this;
+}
+
+ConstValue &ConstValue::operator=(ConstValue &&other) {
+  if (this != &other) {
+    ctx = std::move(other.ctx);
+    state = other.state;
+    value = other.value;
+  }
+  return *this;
+}
+
+Type::Type(TypeKind kind, const position &pos) : kind(kind), pos(pos) {}
+
+Type::Type(const std::string &name) : structName(name) {
+  kind = TypeKind::Struct;
+}
+
+Type::Type(const Type &other) {
+  kind = other.kind;
+  pos = other.pos;
+  structName = other.structName;
+  arrayLen = other.arrayLen;
+  functionSymbol = other.functionSymbol;
+  if (other.elementType) {
+    elementType = std::make_unique<Type>(*other.elementType);
+  } else
+    elementType = nullptr;
+}
+
+Type &Type::operator=(const Type &other) {
+  if (this == &other)
+    return *this;
+  kind = other.kind;
+  pos = other.pos;
+  structName = other.structName;
+  arrayLen = other.arrayLen;
+  functionSymbol = other.functionSymbol;
+  if (other.elementType) {
+    elementType = std::make_unique<Type>(*other.elementType);
+  } else
+    elementType = nullptr;
+  return *this;
+}
+
+bool Type::operator==(const Type &other) const {
+  if (kind != other.kind) {
+    return false;
+  }
+
+  switch (kind) {
+  // The kind alone determines equality for primitive types.
+  case TypeKind::I32:
+  case TypeKind::U32:
+  case TypeKind::Isize:
+  case TypeKind::Usize:
+  case TypeKind::Bool:
+  case TypeKind::Unit:
+  case TypeKind::Never:
+    return true;
+  // References, vectors, and boxes must also have matching inner types.
+  case TypeKind::MutReference:
+  case TypeKind::ImmutReference:
+  case TypeKind::Vec:
+  case TypeKind::Box:
+    return elementType && other.elementType &&
+           *elementType == *other.elementType;
+  // Arrays must match in both element type and evaluated length.
+  case TypeKind::Array:
+    return elementType && other.elementType &&
+           *elementType == *other.elementType && arrayLen && other.arrayLen &&
+           arrayLen->state == EvaluatedState::Evaluated &&
+           other.arrayLen->state == EvaluatedState::Evaluated &&
+           std::holds_alternative<long long>(arrayLen->value) &&
+           std::holds_alternative<long long>(other.arrayLen->value) &&
+           arrayLen->value == other.arrayLen->value;
+  // Compare struct types by name.
+  case TypeKind::Struct:
+    return structName && other.structName && structName == other.structName;
+  case TypeKind::Function:
+    return functionSymbol && other.functionSymbol &&
+           functionSymbol == other.functionSymbol;
+  default:
+    return false;
+  }
+}
+
+LocalSymbol::LocalSymbol(const position &pos, const std::string &name,
+                         bool isMut, const Type &type)
+    : varPos(pos), varName(name), isMut(isMut), varType(type) {}
+
+const std::unordered_set<std::string> BuiltInNames::typeBuiltInNames = {
+    "i32", "u32",  "isize", "usize",     "bool", "Box",
+    "Vec", "Copy", "Clone", "PartialEq", "Eq"};
+const std::unordered_set<std::string> BuiltInNames::valueBuiltInNames = {
+    "get_i32", "print_i32", "println_i32"};
+const std::unordered_set<std::string> BuiltInNames::deriveBuiltInNames = {
+    "Copy", "Clone", "PartialEq", "Eq"};
+
+bool BuiltInNames::checkTypeName(const std::string &type) {
+  return !typeBuiltInNames.contains(type);
+}
+
+bool BuiltInNames::checkValueName(const std::string &value) {
+  return !valueBuiltInNames.contains(value);
+}
+
+bool BuiltInNames::isValidDerive(const std::string &derive) {
+  return deriveBuiltInNames.contains(derive);
+}
+
+GlobalSymbol::GlobalSymbol(symbolType symbolType) : type(symbolType) {}
+
+StructSymbol::StructSymbol(const std::string &structName)
+    : GlobalSymbol(symbolType::Struct), name(structName) {}
+
+std::optional<std::string_view>
+StructSymbol::checkTraitDepend(const Type &type, BuiltinTrait trait) {
+  switch (type.kind) {
+  case TypeKind::I32:
+  case TypeKind::U32:
+  case TypeKind::Isize:
+  case TypeKind::Usize:
+  case TypeKind::Bool:
+    return std::nullopt;
+  case TypeKind::Struct: {
+    return std::string_view(*type.structName);
+  }
+  case TypeKind::Array: {
+    return checkTraitDepend(*type.elementType, trait);
+  }
+  case TypeKind::ImmutReference: {
+    if (trait == BuiltinTrait::Copy || trait == BuiltinTrait::Clone) {
+      return std::nullopt;
+    } else {
+      return checkTraitDepend(*type.elementType, trait);
+    }
+  }
+  case TypeKind::MutReference: {
+    if (trait == BuiltinTrait::Copy) {
+      traitValid[0] = 0;
+      return std::nullopt;
+    } else if (trait == BuiltinTrait::Clone) {
+      traitValid[1] = 0;
+      return std::nullopt;
+    } else {
+      return checkTraitDepend(*type.elementType, trait);
+    }
+  }
+  case TypeKind::Box:
+  case TypeKind::Vec: {
+    if (trait == BuiltinTrait::Copy) {
+      traitValid[0] = 0;
+      return std::nullopt;
+    }
+    return checkTraitDepend(*type.elementType, trait);
+  }
+  case TypeKind::Unit:
+  case TypeKind::Never:
+  case TypeKind::Error:
+  case TypeKind::Function:
+    traitValid.reset();
+    return std::nullopt;
+  }
+  std::unreachable();
+}
+
+std::optional<std::string_view>
+StructSymbol::checkCopyDepend(const Type &type) {
+  return checkTraitDepend(type, BuiltinTrait::Copy);
+}
+
+std::optional<std::string_view>
+StructSymbol::checkCloneDepend(const Type &type) {
+  return checkTraitDepend(type, BuiltinTrait::Clone);
+}
+
+std::optional<std::string_view>
+StructSymbol::checkPartialEqDepend(const Type &type) {
+  return checkTraitDepend(type, BuiltinTrait::PartialEq);
+}
+
+std::optional<std::string_view> StructSymbol::checkEqDepend(const Type &type) {
+  return checkTraitDepend(type, BuiltinTrait::Eq);
+}
+
+FunctionSymbol::FunctionSymbol(const std::string &funcName)
+    : GlobalSymbol(symbolType::Function), name(funcName), mangledName(funcName),
+      returnType(TypeKind::Unit) {
+  functionalType.kind = TypeKind::Function;
+  functionalType.functionSymbol = this;
+}
+
+FunctionSymbol::FunctionSymbol(const std::string &funcName,
+                               const Type &returnType,
+                               const std::vector<Type> &funcParams)
+    : GlobalSymbol(symbolType::Function), name(funcName), mangledName(funcName),
+      returnType(returnType) {
+  paramTypes = funcParams;
+  functionalType.kind = TypeKind::Function;
+  functionalType.functionSymbol = this;
+}
+
+FunctionSymbol::FunctionSymbol(const std::string &funcName,
+                               const std::vector<Type> &funcParams)
+    : FunctionSymbol(funcName, Type(TypeKind::Unit), funcParams) {
+  functionalType.kind = TypeKind::Function;
+  functionalType.functionSymbol = this;
+}
+
+FunctionSymbol::FunctionSymbol(FunctionSymbol &&other) noexcept
+    : GlobalSymbol(other), kind(other.kind), name(std::move(other.name)),
+      mangledName(std::move(other.mangledName)),
+      functionalType(std::move(other.functionalType)),
+      returnType(std::move(other.returnType)),
+      paramTypes(std::move(other.paramTypes)), receiver(other.receiver) {
+  // The function type points back to its symbol. After a move, update that
+  // pointer to refer to the symbol at its new address.
+  functionalType.functionSymbol = this;
+  owner = other.owner;
+}
+
+ConstantSymbol::ConstantSymbol(const std::string &constantName,
+                               const Type &constantType)
+    : GlobalSymbol(symbolType::Constant), name(constantName),
+      constantType(constantType) {}
+
+ImplSymbol::ImplSymbol() : GlobalSymbol(symbolType::Implementation) {}
+
+void DiagnosticError::occur(const position &pos, const std::string &text) {
+  diagnostics.emplace(pos, text);
+}
+
+bool DiagnosticError::hasError() const { return !diagnostics.empty(); }
+
+std::size_t DiagnosticError::size() const { return diagnostics.size(); }
+
+const std::map<position, std::string> &DiagnosticError::all() const {
+  return diagnostics;
+}
+
+void DiagnosticError::report(std::ostream &out) const {
+  for (const auto &[pos, text] : diagnostics) {
+    out << pos.startLine << ":" << pos.startColumn << ": " << text << '\n';
+  }
+}
+
 std::any SymbolCollector::visitUnitType(UnitTypeNode *node) {
   return Type(TypeKind::Unit, node->pos);
 }

@@ -3,10 +3,19 @@
 #include "RxParser.h"
 #include <memory>
 
+namespace helper {
+// Return the half-open source range of a token, token span, or parse tree node.
+position getPosition(antlr4::Token *tok);
+position getPosition(antlr4::Token *first, antlr4::Token *last);
+position getPosition(antlr4::tree::TerminalNode *terminal);
+position getPosition(antlr4::ParserRuleContext *ctx);
+} // namespace helper
+
 class ASTBuilder {
 public:
-  std::unique_ptr<CrateNode>
-  visitCrate(RxParser::CrateContext *ctx); // Build the root of the AST.
+  // Build the root of the AST.
+  std::unique_ptr<CrateNode> visitCrate(RxParser::CrateContext *ctx);
+
 private:
   std::unique_ptr<ItemNode> visitItem(RxParser::ItemContext *ctx);
 

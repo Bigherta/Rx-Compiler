@@ -13,6 +13,51 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+ExprInfo::ExprInfo(const Type &type, bool isDiverge, bool isPlace,
+                   bool isMutablePlace, bool mutationBlocked)
+    : type(type), isPlace(isPlace),
+      isMutablePlace(isMutablePlace && !mutationBlocked), isDiverge(isDiverge),
+      mutationBlocked(mutationBlocked) {}
+
+LoopContext::LoopContext(LoopKind kind) : kind(kind) {}
+
+LoopGuard::LoopGuard(std::deque<LoopContext> &loopStack, LoopContext ctx)
+    : owner(loopStack) {
+  owner.emplace_back(ctx);
+}
+
+LoopGuard::~LoopGuard() { owner.pop_back(); }
+
+FunctionGuard::FunctionGuard(
+    std::optional<FunctionContext> &functionInfoContainer, FunctionContext ctx)
+    : owner(functionInfoContainer) {
+  functionInfoContainer.emplace(ctx);
+}
+
+FunctionGuard::~FunctionGuard() { owner.reset(); }
+
+bool SemanticAnalyzer::isIntegerType(const Type &type) {
+  return type.kind >= TypeKind::I32 && type.kind <= TypeKind::Usize;
+}
+
+SemanticAnalyzer::SemanticAnalyzer(SymbolCollector &&collector) {
+  error = collector.error;
+  currentScope = std::make_unique<globalScope>(std::move(collector), &error);
+  globalScopeVisitor = static_cast<globalScope *>(currentScope.get());
+  builtinFunctions.emplace(
+      "get_i32", std::make_unique<FunctionSymbol>(
+                     "get_i32", Type{TypeKind::I32}, std::vector<Type>{}));
+  builtinFunctions.emplace(
+      "print_i32",
+      std::make_unique<FunctionSymbol>("print_i32", Type{TypeKind::Unit},
+                                       std::vector<Type>{Type{TypeKind::I32}}));
+  builtinFunctions.emplace(
+      "println_i32",
+      std::make_unique<FunctionSymbol>("println_i32", Type{TypeKind::Unit},
+                                       std::vector<Type>{Type{TypeKind::I32}}));
+}
+
 implementationScope *SemanticAnalyzer::findImplementationScope(Scope *scope) {
   while (scope) {
     if (auto *implScope = dynamic_cast<implementationScope *>(scope)) {
@@ -1033,7 +1078,6 @@ void SemanticAnalyzer::evaluate() {
 }
 
 void SemanticAnalyzer::checkStruct() {
-  // All struct symbols are available, including those declared later.
   for (auto &globalSymbol : globalScopeVisitor->typeNameSpace) {
     if (auto *structSymbol =
             dynamic_cast<StructSymbol *>(globalSymbol.second.get())) {
@@ -1279,7 +1323,6 @@ void SemanticAnalyzer::checkConstant() {
 }
 
 std::any SemanticAnalyzer::visitConstExpr(ConstExprNode *node) {
-  // Evaluate the array length and return both its type and its value.
   Type expectedType = Type(TypeKind::Usize);
   const auto &[lengthType, dependency] = analyzeConstExpr(node, &expectedType);
   if (lengthType.kind != TypeKind::Usize) {
@@ -1386,7 +1429,6 @@ std::optional<std::string> SemanticAnalyzer::getSelfName() {
 }
 
 std::any SemanticAnalyzer::visitPathInExpr(PathInExprNode *node) {
-  // Function paths use ExprSemantic. Locals and constants retain a binding.
   node->semantic = std::make_unique<ExprSemantic>();
   const auto bindValue = [&](auto *symbol) {
     auto semantic = std::make_unique<ValuePathInExprSemantic>();
@@ -2892,7 +2934,6 @@ bool SemanticAnalyzer::checkCoercionEnability(const Type &from, const Type &to,
 
 bool SemanticAnalyzer::checkCoercionPermission(const ExprInfo &from,
                                                const Type &to) {
-  // The caller checks type compatibility separately from mutability.
   if (from.type.kind == TypeKind::MutReference &&
       to.kind == TypeKind::MutReference && from.mutationBlocked) {
     {

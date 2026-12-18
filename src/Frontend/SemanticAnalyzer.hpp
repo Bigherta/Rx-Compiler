@@ -24,10 +24,7 @@ struct ExprInfo {
   bool mutationBlocked = false;
   ExprInfo() = default;
   ExprInfo(const Type &type, bool isDiverge, bool isPlace = false,
-           bool isMutablePlace = false, bool mutationBlocked = false)
-      : type(type), isPlace(isPlace),
-        isMutablePlace(isMutablePlace && !mutationBlocked),
-        isDiverge(isDiverge), mutationBlocked(mutationBlocked) {}
+           bool isMutablePlace = false, bool mutationBlocked = false);
 };
 
 struct StmtInfo {
@@ -45,7 +42,7 @@ struct LoopContext {
   std::vector<ExprInfo> breakInfos;
   std::vector<BreakExprNode *> breakNodes;
   bool checkingCondition = false;
-  LoopContext(LoopKind kind) : kind(kind) {}
+  LoopContext(LoopKind kind);
 };
 
 class LoopGuard {
@@ -54,11 +51,8 @@ private:
 
 public:
   LoopGuard() = delete;
-  LoopGuard(std::deque<LoopContext> &loopStack, LoopContext ctx)
-      : owner(loopStack) {
-    owner.emplace_back(ctx);
-  }
-  ~LoopGuard() { owner.pop_back(); }
+  LoopGuard(std::deque<LoopContext> &loopStack, LoopContext ctx);
+  ~LoopGuard();
 };
 
 struct FunctionContext {
@@ -72,11 +66,8 @@ private:
 public:
   FunctionGuard() = delete;
   FunctionGuard(std::optional<FunctionContext> &functionInfoContainer,
-                FunctionContext ctx)
-      : owner(functionInfoContainer) {
-    functionInfoContainer.emplace(ctx);
-  }
-  ~FunctionGuard() { owner.reset(); }
+                FunctionContext ctx);
+  ~FunctionGuard();
 };
 
 struct ReceiverContext {
@@ -106,9 +97,8 @@ private:
   auto analyzeExpr(ExprNode *node, Type *expected = nullptr) -> ExprInfo;
   auto analyzeLiteralExpr(LiteralExprNode *node, Type *expected,
                           bool isNegative) -> ExprInfo;
-  auto analyzeBlockExpr(BlockExprNode *node,
-                        Type *expected)
-      -> ExprInfo; // Analyze the block in its own scope.
+  // Analyze the block in its own scope.
+  auto analyzeBlockExpr(BlockExprNode *node, Type *expected) -> ExprInfo;
   auto analyzeIfExpr(IfExprNode *node, Type *expected) -> ExprInfo;
   auto analyzeLoopExpr(InfiniteLoopExprNode *node, Type *expected) -> ExprInfo;
   auto analyzeArrayExpr(ArrayExprNode *node, Type *expected) -> ExprInfo;
@@ -118,13 +108,12 @@ private:
   implementationScope *findImplementationScope(Scope *scope);
   void resolveArrayLengths(Type &type);
   std::optional<std::string> getSelfName();
-  static bool isIntegerType(const Type &type) {
-    return type.kind >= TypeKind::I32 && type.kind <= TypeKind::Usize;
-  }
+  static bool isIntegerType(const Type &type);
 
   bool checkCoercionEnability(const Type &from, const Type &to);
   bool checkCoercionEnability(const Type &from, const Type &to,
                               std::vector<Adjustment> &);
+  // Check mutability. The caller checks type compatibility separately.
   bool checkCoercionPermission(const ExprInfo &from, const Type &to);
   Type LeastUpperBoundCoercion(const std::vector<Type> &);
   void typeResolveForFunction(FunctionSymbol *,
@@ -154,30 +143,17 @@ public:
   std::unordered_map<std::string, std::unique_ptr<FunctionSymbol>>
       builtinFunctions;
   std::vector<std::unique_ptr<LocalSymbol>> localBindings;
-  explicit SemanticAnalyzer(SymbolCollector &&collector) {
-    error = collector.error;
-    currentScope = std::make_unique<globalScope>(std::move(collector), &error);
-    globalScopeVisitor = static_cast<globalScope *>(currentScope.get());
-    builtinFunctions.emplace(
-        "get_i32", std::make_unique<FunctionSymbol>(
-                       "get_i32", Type{TypeKind::I32}, std::vector<Type>{}));
-    builtinFunctions.emplace("print_i32",
-                             std::make_unique<FunctionSymbol>(
-                                 "print_i32", Type{TypeKind::Unit},
-                                 std::vector<Type>{Type{TypeKind::I32}}));
-    builtinFunctions.emplace("println_i32",
-                             std::make_unique<FunctionSymbol>(
-                                 "println_i32", Type{TypeKind::Unit},
-                                 std::vector<Type>{Type{TypeKind::I32}}));
-  }
+  explicit SemanticAnalyzer(SymbolCollector &&collector);
 
   void checkConstant();
 
   void preprocessArrayLengths();
 
-  void checkStruct();
-
   void checkItemType();
+
+  // Check dependencies and derived traits after resolving all item types,
+  // including references to structs declared later in the crate.
+  void checkStruct();
 
   // Crate.
   virtual std::any visitCrate(CrateNode *node);
@@ -206,6 +182,7 @@ public:
   // Expressions without blocks.
   virtual std::any visitUnitExpr(UnitExprNode *node);
 
+  // Function paths use ExprSemantic. Locals and constants retain a binding.
   virtual std::any visitPathInExpr(PathInExprNode *node);
 
   virtual std::any visitLiteralExpr(LiteralExprNode *node);
@@ -226,6 +203,7 @@ public:
 
   virtual std::any visitAssignmentExpr(AssignmentExprNode *node);
 
+  // Evaluate the array length and return both its type and its value.
   virtual std::any visitConstExpr(ConstExprNode *node);
 
   virtual std::any visitArrayExpr(ArrayExprNode *node);

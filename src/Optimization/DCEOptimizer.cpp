@@ -6,7 +6,12 @@
 #include <variant>
 #include <vector>
 
-void DeadCodeEliminator::removeUse(const auto &name) {
+DeadCodeEliminator::DeadCodeEliminator(DCEOptimizer *optimizer)
+    : optimizer(optimizer) {}
+
+DCEOptimizer::DCEOptimizer() : eliminator(this) {}
+
+void DeadCodeEliminator::removeUse(const std::string &name) {
   if (--optimizer->useCount.at(name) != 0) {
     return;
   }

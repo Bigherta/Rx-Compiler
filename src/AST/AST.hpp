@@ -14,21 +14,8 @@ struct position {
   std::size_t startColumn;
   std::size_t endLine;
   std::size_t endColumn;
-  bool operator==(const position &other) const {
-    return startLine == other.startLine && startColumn == other.startColumn &&
-           endLine == other.endLine && endColumn == other.endColumn;
-  }
-  bool operator<(const position &other) const {
-    if (startLine != other.startLine) {
-      return startLine < other.startLine;
-    } else if (startColumn != other.startColumn) {
-      return startColumn < other.startColumn;
-    } else if (endLine != other.endLine) {
-      return endLine < other.endLine;
-    } else {
-      return endColumn < other.endColumn;
-    }
-  }
+  bool operator==(const position &other) const;
+  bool operator<(const position &other) const;
 }; // Source ranges use the half-open interval [start, end).
 
 enum class nodeKind {
@@ -90,8 +77,8 @@ class ASTNode {
 public:
   nodeKind kind;
   position pos;
-  ASTNode(const position &pos) : pos(pos) {}
-  ASTNode(position &&pos) : pos(std::move(pos)) {}
+  ASTNode(const position &pos);
+  ASTNode(position &&pos);
   virtual ~ASTNode() = default;
   virtual std::any accept(ASTVisitor *visitor) = 0;
 };
@@ -150,8 +137,7 @@ public:
 
 struct GenericArg {
   std::unique_ptr<TypeNode> genericArgType;
-  GenericArg(std::unique_ptr<TypeNode> type)
-      : genericArgType(std::move(type)) {}
+  GenericArg(std::unique_ptr<TypeNode> type);
 };
 
 struct GenericArgs {
@@ -174,9 +160,7 @@ struct PathNode {
 class UnitTypeNode : public TypeNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
-  UnitTypeNode(const position &pos) : TypeNode(pos) {
-    kind = nodeKind::UnitType;
-  }
+  UnitTypeNode(const position &pos);
 };
 
 enum class ContainerTypeKeyword {
@@ -188,9 +172,7 @@ class PathInTypeNode : public TypeNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
   PathNode path;
-  PathInTypeNode(const position &pos) : TypeNode(pos) {
-    kind = nodeKind::PathInType;
-  }
+  PathInTypeNode(const position &pos);
 };
 
 class ReferenceTypeNode : public TypeNode {
@@ -199,10 +181,7 @@ public:
   bool isMut;
   std::unique_ptr<TypeNode> refType;
   ReferenceTypeNode(const position &pos, bool isMutable,
-                    std::unique_ptr<TypeNode> type)
-      : TypeNode(pos), isMut(isMutable), refType(std::move(type)) {
-    this->kind = nodeKind::ReferenceType;
-  }
+                    std::unique_ptr<TypeNode> type);
 };
 
 enum class Attribute {
@@ -215,18 +194,12 @@ class OuterAttributeNode : public ASTNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::vector<Attribute> outerAttributes;
-  OuterAttributeNode(const position &pos, std::vector<Attribute> &&attributes)
-      : ASTNode(pos) {
-    outerAttributes = std::move(attributes);
-    kind = nodeKind::OuterAttribute;
-  }
+  OuterAttributeNode(const position &pos, std::vector<Attribute> &&attributes);
 };
 class UnitExprNode : public ExprWithoutBlockNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
-  UnitExprNode(const position &pos) : ExprWithoutBlockNode(pos) {
-    kind = nodeKind::UnitExpr;
-  }
+  UnitExprNode(const position &pos);
 };
 
 class PathInExprNode : public ExprWithoutBlockNode {
@@ -243,10 +216,7 @@ class LiteralExprNode : public ExprWithoutBlockNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::string literalValue;
-  LiteralExprNode(const position &pos, const std::string &value)
-      : ExprWithoutBlockNode(pos), literalValue(value) {
-    kind = nodeKind::LiteralExpr;
-  }
+  LiteralExprNode(const position &pos, const std::string &value);
 };
 
 enum class UnaryOperator {
@@ -260,10 +230,7 @@ public:
   UnaryOperator op;
   std::unique_ptr<ExprNode> childExpr;
   UnaryExprNode(const position &pos, UnaryOperator op,
-                std::unique_ptr<ExprNode> expr)
-      : ExprWithoutBlockNode(pos), op(op), childExpr(std::move(expr)) {
-    kind = nodeKind::UnaryExpr;
-  }
+                std::unique_ptr<ExprNode> expr);
 };
 
 enum class BinaryOperator {
@@ -289,11 +256,7 @@ public:
   std::unique_ptr<ExprNode> rightChildExpr;
   BinaryExprNode(const position &pos, BinaryOperator op,
                  std::unique_ptr<ExprNode> leftExpr,
-                 std::unique_ptr<ExprNode> rightExpr)
-      : ExprWithoutBlockNode(pos), op(op), leftChildExpr(std::move(leftExpr)),
-        rightChildExpr(std::move(rightExpr)) {
-    kind = nodeKind::BinaryExpr;
-  }
+                 std::unique_ptr<ExprNode> rightExpr);
 };
 
 enum class ComparisonOperator {
@@ -313,11 +276,7 @@ public:
   std::unique_ptr<ExprNode> rightChildExpr;
   ComparisonExprNode(const position &pos, ComparisonOperator op,
                      std::unique_ptr<ExprNode> leftExpr,
-                     std::unique_ptr<ExprNode> rightExpr)
-      : ExprWithoutBlockNode(pos), op(op), leftChildExpr(std::move(leftExpr)),
-        rightChildExpr(std::move(rightExpr)) {
-    kind = nodeKind::ComparisonExpr;
-  }
+                     std::unique_ptr<ExprNode> rightExpr);
 };
 
 enum class LogicOperator {
@@ -333,11 +292,7 @@ public:
   std::unique_ptr<ExprNode> rightChildExpr;
   LogicExprNode(const position &pos, LogicOperator op,
                 std::unique_ptr<ExprNode> leftExpr,
-                std::unique_ptr<ExprNode> rightExpr)
-      : ExprWithoutBlockNode(pos), op(op), leftChildExpr(std::move(leftExpr)),
-        rightChildExpr(std::move(rightExpr)) {
-    kind = nodeKind::LogicExpr;
-  }
+                std::unique_ptr<ExprNode> rightExpr);
 };
 
 class CastExprNode : public ExprWithoutBlockNode {
@@ -346,11 +301,7 @@ public:
   std::unique_ptr<TypeNode> castType;
   std::unique_ptr<ExprNode> castValue;
   CastExprNode(const position &pos, std::unique_ptr<TypeNode> type,
-               std::unique_ptr<ExprNode> value)
-      : ExprWithoutBlockNode(pos), castType(std::move(type)),
-        castValue(std::move(value)) {
-    kind = nodeKind::CastExpr;
-  }
+               std::unique_ptr<ExprNode> value);
 };
 
 class BorrowExprNode : public ExprWithoutBlockNode {
@@ -359,20 +310,14 @@ public:
   bool isMut;
   std::unique_ptr<ExprNode> borrowExpr;
   BorrowExprNode(const position &pos, bool isMut,
-                 std::unique_ptr<ExprNode> expr)
-      : ExprWithoutBlockNode(pos), isMut(isMut), borrowExpr(std::move(expr)) {
-    kind = nodeKind::BorrowExpr;
-  }
+                 std::unique_ptr<ExprNode> expr);
 };
 
 class DereferenceExprNode : public ExprWithoutBlockNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::unique_ptr<ExprNode> dereferenceExpr;
-  DereferenceExprNode(const position &pos, std::unique_ptr<ExprNode> expr)
-      : ExprWithoutBlockNode(pos), dereferenceExpr(std::move(expr)) {
-    kind = nodeKind::DereferenceExpr;
-  }
+  DereferenceExprNode(const position &pos, std::unique_ptr<ExprNode> expr);
 };
 
 enum class AssignmentOperator {
@@ -396,20 +341,14 @@ public:
   AssignmentOperator assignmentOp;
   AssignmentExprNode(const position &pos, AssignmentOperator op,
                      std::unique_ptr<ExprNode> leftExpr,
-                     std::unique_ptr<ExprNode> rightExpr)
-      : ExprWithoutBlockNode(pos), leftChildExpr(std::move(leftExpr)),
-        rightChildExpr(std::move(rightExpr)), assignmentOp(op) {
-    kind = nodeKind::AssignmentExpr;
-  }
+                     std::unique_ptr<ExprNode> rightExpr);
 };
 
 class MagnitudeExprNode : public ExprWithoutBlockNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::variant<std::string, std::unique_ptr<PathInExprNode>> magnitude;
-  MagnitudeExprNode(const position &pos) : ExprWithoutBlockNode(pos) {
-    kind = nodeKind::MagnitudeExpr;
-  }
+  MagnitudeExprNode(const position &pos);
 };
 
 class ConstExprNode : public ExprWithoutBlockNode {
@@ -420,18 +359,8 @@ public:
                std::unique_ptr<PathInExprNode>,
                std::unique_ptr<MagnitudeExprNode>>
       constValue;
-  ConstExprNode(const position &pos, bool isNeg)
-      : ExprWithoutBlockNode(pos), isNegative(isNeg) {
-    kind = nodeKind::ConstExpr;
-  }
+  ConstExprNode(const position &pos, bool isNeg);
 };
-
-inline PathInExprNode::PathInExprNode(const position &pos)
-    : ExprWithoutBlockNode(pos) {
-  kind = nodeKind::PathInExpr;
-}
-
-inline PathInExprNode::PathInExprNode(PathInExprNode &&) noexcept = default;
 
 class ArrayTypeNode : public TypeNode {
 public:
@@ -439,10 +368,7 @@ public:
   std::unique_ptr<TypeNode> typeParam;
   std::unique_ptr<ConstExprNode> length;
   ArrayTypeNode(const position &pos, std::unique_ptr<TypeNode> param,
-                std::unique_ptr<ConstExprNode> len)
-      : TypeNode(pos), typeParam(std::move(param)), length(std::move(len)) {
-    kind = nodeKind::ArrayType;
-  }
+                std::unique_ptr<ConstExprNode> len);
 };
 
 class ArrayExprNode : public ExprWithoutBlockNode {
@@ -452,9 +378,7 @@ public:
       std::vector<std::unique_ptr<ExprNode>>,
       std::pair<std::unique_ptr<ExprNode>, std::unique_ptr<ConstExprNode>>>
       arrayEntries;
-  ArrayExprNode(const position &pos) : ExprWithoutBlockNode(pos) {
-    kind = nodeKind::ArrayExpr;
-  }
+  ArrayExprNode(const position &pos);
 };
 
 class PostfixExprNode : public ExprWithoutBlockNode {
@@ -468,11 +392,7 @@ public:
   std::unique_ptr<ExprNode> arrayExpr;
   std::unique_ptr<ExprNode> indexExpr;
   IndexExprNode(const position &pos, std::unique_ptr<ExprNode> arrayExpr,
-                std::unique_ptr<ExprNode> indexExpr)
-      : PostfixExprNode(pos), arrayExpr(std::move(arrayExpr)),
-        indexExpr(std::move(indexExpr)) {
-    kind = nodeKind::IndexExpr;
-  }
+                std::unique_ptr<ExprNode> indexExpr);
 };
 
 struct structExprField {
@@ -488,10 +408,7 @@ public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::unique_ptr<PathInExprNode> path;
   std::vector<structExprField> structExprFields;
-  StructExprNode(const position &pos, std::unique_ptr<PathInExprNode> path)
-      : ExprWithoutBlockNode(pos), path(std::move(path)) {
-    kind = nodeKind::StructExpr;
-  }
+  StructExprNode(const position &pos, std::unique_ptr<PathInExprNode> path);
 };
 
 class CallExprNode : public PostfixExprNode {
@@ -499,10 +416,7 @@ public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::unique_ptr<ExprNode> callee;
   std::vector<std::unique_ptr<ExprNode>> callParams;
-  CallExprNode(const position &pos, std::unique_ptr<ExprNode> callee)
-      : PostfixExprNode(pos), callee(std::move(callee)) {
-    kind = nodeKind::CallExpr;
-  }
+  CallExprNode(const position &pos, std::unique_ptr<ExprNode> callee);
 };
 
 class MethodCallExprNode : public PostfixExprNode {
@@ -512,25 +426,15 @@ public:
   PathSegment callMethod;
   std::vector<std::unique_ptr<ExprNode>> callParams;
   MethodCallExprNode(const position &pos, std::unique_ptr<ExprNode> callee,
-                     PathSegment &&seg)
-      : PostfixExprNode(pos), callee(std::move(callee)),
-        callMethod(std::move(seg)) {
-    kind = nodeKind::MethodCallExpr;
-  }
+                     PathSegment &&seg);
 };
 
 class ReturnExprNode : public ExprWithoutBlockNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::optional<std::unique_ptr<ExprNode>> returnValue;
-  ReturnExprNode(const position &pos)
-      : ExprWithoutBlockNode(pos), returnValue(std::nullopt) {
-    kind = nodeKind::ReturnExpr;
-  }
-  ReturnExprNode(const position &pos, std::unique_ptr<ExprNode> value)
-      : ExprWithoutBlockNode(pos), returnValue(std::move(value)) {
-    kind = nodeKind::ReturnExpr;
-  }
+  ReturnExprNode(const position &pos);
+  ReturnExprNode(const position &pos, std::unique_ptr<ExprNode> value);
 };
 
 class AccessExprNode : public ExprWithoutBlockNode {
@@ -539,19 +443,13 @@ public:
   std::unique_ptr<ExprNode> accessObject;
   std::string identifier;
   AccessExprNode(const position &pos, std::unique_ptr<ExprNode> obj,
-                 const std::string &name)
-      : ExprWithoutBlockNode(pos), accessObject(std::move(obj)),
-        identifier(name) {
-    kind = nodeKind::AccessExpr;
-  }
+                 const std::string &name);
 };
 
 class ContinueExprNode : public ExprWithoutBlockNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
-  ContinueExprNode(const position &pos) : ExprWithoutBlockNode(pos) {
-    kind = nodeKind::ContinueExpr;
-  }
+  ContinueExprNode(const position &pos);
 };
 
 class BreakExprNode : public ExprWithoutBlockNode {
@@ -560,24 +458,14 @@ public:
   std::unique_ptr<ExprNode> loopValue;
   // A while loop permits bare `break` but rejects `break ()`.
   bool hasExplicitValue;
-  BreakExprNode(const position &pos)
-      : ExprWithoutBlockNode(pos),
-        loopValue(std::make_unique<UnitExprNode>(pos)), hasExplicitValue(false) {
-    kind = nodeKind::BreakExpr;
-  }
-  BreakExprNode(const position &pos, std::unique_ptr<ExprNode> value)
-      : ExprWithoutBlockNode(pos), loopValue(std::move(value)),
-        hasExplicitValue(true) {
-    kind = nodeKind::BreakExpr;
-  }
+  BreakExprNode(const position &pos);
+  BreakExprNode(const position &pos, std::unique_ptr<ExprNode> value);
 };
 
 class EmptyStmtNode : public StmtNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
-  EmptyStmtNode(const position &pos) : StmtNode(pos) {
-    kind = nodeKind::EmptyStmt;
-  }
+  EmptyStmtNode(const position &pos);
 };
 
 class LetStmtNode : public StmtNode {
@@ -588,10 +476,7 @@ public:
   std::optional<std::unique_ptr<TypeNode>> type;
   std::unique_ptr<ExprNode> value;
   LetStmtNode(const position &pos, bool isMutable,
-              std::unique_ptr<ExprNode> valueExpr)
-      : StmtNode(pos), isMut(isMutable), value(std::move(valueExpr)) {
-    kind = nodeKind::LetStmt;
-  }
+              std::unique_ptr<ExprNode> valueExpr);
 };
 
 class ExpressionStmtNode : public StmtNode {
@@ -599,9 +484,7 @@ public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::unique_ptr<ExprNode> expr;
   bool hasSemicolon;
-  ExpressionStmtNode(const position &pos) : StmtNode(pos) {
-    kind = nodeKind::ExpressionStmt;
-  }
+  ExpressionStmtNode(const position &pos);
 };
 
 class BlockExprNode : public ExprWithBlockNode {
@@ -610,9 +493,7 @@ public:
   std::vector<std::unique_ptr<StmtNode>> statements;
   std::optional<std::unique_ptr<ExprNode>>
       tailExpr; // The tail expression, if present, supplies the block's value.
-  BlockExprNode(const position &pos) : ExprWithBlockNode(pos) {
-    kind = nodeKind::BlockExpr;
-  }
+  BlockExprNode(const position &pos);
 };
 
 class IfExprNode : public ExprWithBlockNode {
@@ -623,13 +504,7 @@ public:
   std::optional<std::unique_ptr<BlockExprNode>> elseExpr;
   std::optional<std::unique_ptr<IfExprNode>> elseIfExpr;
   IfExprNode(const position &pos, std::unique_ptr<ExprNode> cond,
-             std::unique_ptr<BlockExprNode> body)
-      : ExprWithBlockNode(pos), conditions(std::move(cond)),
-        body(std::move(body)) {
-    elseExpr = std::nullopt;
-    elseIfExpr = std::nullopt;
-    kind = nodeKind::IfExpr;
-  }
+             std::unique_ptr<BlockExprNode> body);
   IfExprNode(IfExprNode &&) noexcept = default;
   IfExprNode &operator=(IfExprNode &&) noexcept = default;
 };
@@ -638,9 +513,7 @@ class InfiniteLoopExprNode : public ExprWithBlockNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::unique_ptr<BlockExprNode> body;
-  InfiniteLoopExprNode(const position &pos) : ExprWithBlockNode(pos) {
-    kind = nodeKind::InfiniteLoopExpr;
-  }
+  InfiniteLoopExprNode(const position &pos);
 };
 
 class PredicateLoopExprNode : public ExprWithBlockNode {
@@ -648,16 +521,14 @@ public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::unique_ptr<ExprNode> conditions;
   std::unique_ptr<BlockExprNode> body;
-  PredicateLoopExprNode(const position &pos) : ExprWithBlockNode(pos) {
-    kind = nodeKind::PredicateLoopExpr;
-  }
+  PredicateLoopExprNode(const position &pos);
 };
 
 class CrateNode : public ASTNode {
 public:
   virtual std::any accept(ASTVisitor *visitor) override;
   std::vector<std::unique_ptr<ItemNode>> items;
-  CrateNode(const position &pos) : ASTNode(pos) { kind = nodeKind::Crate; }
+  CrateNode(const position &pos);
 };
 struct LocalSymbol;
 struct FunctionSymbol;
@@ -684,10 +555,7 @@ public:
   std::vector<FunctionParam> functionParam;
   std::unique_ptr<BlockExprNode> functionBody;
   FunctionDeclItemNode(const position &pos, const std::string &name,
-                       std::unique_ptr<BlockExprNode> expr)
-      : ItemNode(pos), identifier(name), functionBody(std::move(expr)) {
-    kind = nodeKind::FunctionDeclItem;
-  }
+                       std::unique_ptr<BlockExprNode> expr);
 };
 
 struct StructField {
@@ -701,10 +569,7 @@ public:
   std::vector<std::unique_ptr<OuterAttributeNode>> outerAttribute;
   std::string identifier;
   std::vector<StructField> structFields;
-  StructDeclItemNode(const position &pos, const std::string &name)
-      : ItemNode(pos), identifier(name) {
-    kind = nodeKind::StructDeclItem;
-  }
+  StructDeclItemNode(const position &pos, const std::string &name);
 };
 
 class ConstantDeclItemNode : public ItemNode {
@@ -715,11 +580,7 @@ public:
   std::unique_ptr<ConstExprNode> constValue;
   ConstantDeclItemNode(const position &pos, const std::string &name,
                        std::unique_ptr<TypeNode> type,
-                       std::unique_ptr<ConstExprNode> value)
-      : ItemNode(pos), identifier(name), constType(std::move(type)),
-        constValue(std::move(value)) {
-    kind = nodeKind::ConstantDeclItem;
-  }
+                       std::unique_ptr<ConstExprNode> value);
 };
 
 class ImplDeclItemNode : public ItemNode {
@@ -729,7 +590,5 @@ public:
   std::vector<std::variant<std::unique_ptr<ConstantDeclItemNode>,
                            std::unique_ptr<FunctionDeclItemNode>>>
       associatedItems;
-  ImplDeclItemNode(const position &pos) : ItemNode(pos) {
-    kind = nodeKind::ImplDeclItem;
-  }
+  ImplDeclItemNode(const position &pos);
 };

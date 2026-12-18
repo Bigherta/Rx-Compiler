@@ -4,13 +4,14 @@
 #include "IRGenerator.hpp"
 #include <cstddef>
 #include <queue>
+#include <string>
 #include <unordered_map>
 
 class DCEOptimizer;
 
 class DeadCodeEliminator : public IRBaseVisitor {
 public:
-  DeadCodeEliminator(auto *optimizer) : optimizer(optimizer) {}
+  DeadCodeEliminator(DCEOptimizer *optimizer);
   std::any visitPhiInst(PhiInst *) override;
   std::any visitAllocaInst(AllocaInst *) override;
   std::any visitLoadInst(LoadInst *) override;
@@ -23,14 +24,14 @@ public:
 
 private:
   DCEOptimizer *optimizer;
-  void removeUse(const auto &name);
+  void removeUse(const std::string &name);
 };
 
 class DCEOptimizer : public IRBaseVisitor {
   friend class DeadCodeEliminator;
 
 public:
-  DCEOptimizer() : eliminator(this) {}
+  DCEOptimizer();
   std::any visitFunctionModule(FunctionModule *) override;
   std::any visitPhiInst(PhiInst *) override;
   std::any visitAllocaInst(AllocaInst *) override;

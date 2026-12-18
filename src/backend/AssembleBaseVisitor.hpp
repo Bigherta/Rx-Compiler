@@ -6,7 +6,12 @@
 // Visits do nothing by default, so each pass can override only what it needs.
 class AssembleBaseVisitor : public AssembleVisitor {
 public:
-  std::any visitRV32_IMAssemble(Assemble *) override { return {}; }
+  std::any visitRV32_IMAssemble(Assemble *assemble) override{
+    for (auto &function: assemble->functions){
+        function->accept(this);
+    }
+    return {};
+  }
 
   std::any visitRV32_IMBasicBlock(RV32IM_BasicBlock *) override { return {}; }
   std::any visitRV32_IMFunction(RV32IM_Function *) override { return {}; }
