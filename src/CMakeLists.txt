@@ -72,6 +72,8 @@ add_executable(rx_compiler main.cpp
   backend/AssemblePrinter.hpp
   Optimization/ReplacementOptimizer.hpp
   Optimization/ReplacementOptimizer.cpp
+  Optimization/CSEOptimizer.hpp
+  Optimization/CSEOptimizer.cpp
   Optimization/DCEOptimizer.hpp
   Optimization/DCEOptimizer.cpp
   Optimization/CFGOptimizer.hpp

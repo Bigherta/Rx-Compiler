@@ -1,0 +1,43 @@
+#[derive(Clone, Copy)]
+struct Pair { x: i32, y: i32 }
+
+fn cancel(a: i32, b: i32, c: i32) -> i32 {
+    (a + b) * c - (b + a) * c
+}
+
+fn branch(a: i32, b: i32) -> i32 {
+    let sum = a + b;
+    let value = if a < b {
+        println_i32(a - b);
+        b + a
+    } else {
+        (a - b) * (b + a)
+    };
+    sum + value + ((a < b) as i32)
+}
+
+fn bump(x: &mut i32) {
+    *x += 1;
+}
+
+fn main() {
+    let a = get_i32();
+    let b = get_i32();
+    println_i32(cancel(a, b, a));
+    println_i32((a - b) - (b - a));
+    println_i32(branch(a, b));
+    println_i32(branch(b, a));
+
+    let mut pairs = [Pair { x: a, y: b }; 2];
+    let i = (a & 1) as usize;
+    pairs[i].x = pairs[i].x + b;
+    bump(&mut pairs[i].x);
+    let mut j = 0;
+    while j < a {
+        pairs[i].x += j + 1;
+        j = 1 + j;
+    }
+    println_i32(pairs[i].x);
+    println_i32(pairs[i].y);
+    println_i32(pairs[0].x);
+}

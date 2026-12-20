@@ -4,6 +4,7 @@
 #include "IRGenerator.hpp"
 #include "LiveAnalyzer.hpp"
 #include "RegisterAllocator.hpp"
+#include <algorithm>
 #include <array>
 #include <bitset>
 #include <cstddef>
@@ -80,6 +81,7 @@ struct FunctionInfo {
   std::unordered_map<CallInst *, RegisterSet> saveSet;
 
   std::unordered_set<FunctionModule *> callees;
+  std::size_t componentId = 0;
 
   // Calling convention.
   std::vector<Location> parameters;
@@ -97,24 +99,96 @@ private:
       Register::a0, Register::a1, Register::a2, Register::a3,
       Register::a4, Register::a5, Register::a6, Register::a7};
 
-public:
-  std::unordered_map<FunctionModule *, FunctionInfo> allocateResult;
-  IRModules *modules;
-  explicit RegisterManager(IRModules &modules) : modules(&modules) {
-    for (const auto &function : modules.functions) {
-      functionByName.emplace(function->functionName, function.get());
+  void buildCallGraph() {
+    for (const auto &function : modules->functions) {
+      auto &info = allocateResult[function.get()];
+      for (const auto &[name, block] : function->basicBlocks) {
+        for (const auto &inst : block->insts) {
+          if (auto *call = dynamic_cast<CallInst *>(inst.get())) {
+            info.callees.insert(functionByName.at(call->calleeName));
+          }
+        }
+      }
+    }
+  }
+
+  std::vector<std::vector<FunctionModule *>> findSCC() {
+    struct Visit {
+      int discoveryTime = 0;
+      int lowLink = 0;
+      bool onStack = false;
+    };
+    std::unordered_map<FunctionModule *, Visit> visits;
+    std::vector<FunctionModule *> stack;
+    std::vector<std::vector<FunctionModule *>> components;
+    int timestamp = 0;
+
+    auto &graph = allocateResult;
+    auto tarjan = [&](this auto &&self, FunctionModule *function) -> void {
+      auto &node = visits[function];
+      node.discoveryTime = node.lowLink = ++timestamp;
+      stack.push_back(function);
+      node.onStack = true;
+
+      for (auto *callee : graph.at(function).callees) {
+        auto &next = visits[callee];
+        if (next.discoveryTime == 0) {
+          self(callee);
+          node.lowLink = std::min(node.lowLink, next.lowLink);
+        } else if (next.onStack) {
+          node.lowLink = std::min(node.lowLink, next.discoveryTime);
+        }
+      }
+      if (node.lowLink != node.discoveryTime)
+        return;
+
+      // With caller -> callee edges, Tarjan emits callees first.
+      auto &component = components.emplace_back();
+      while (true) {
+        auto *member = stack.back();
+        stack.pop_back();
+        visits.at(member).onStack = false;
+        graph.at(member).componentId = components.size() - 1;
+        component.push_back(member);
+        if (member == function)
+          break;
+      }
+    };
+
+    for (const auto &function : modules->functions) {
+      if (visits[function.get()].discoveryTime == 0)
+        tarjan(function.get());
+    }
+    return components;
+  }
+
+  void computeSaveCost(LiveAnalyzer &analyzer, std::size_t componentId) const {
+    auto &intervals = analyzer.getIntervals();
+    for (const auto &[call, names] : analyzer.getLiveAcrossCalls()) {
+      auto *callee = functionByName.at(call->calleeName);
+      const auto &info = allocateResult.at(callee);
+      // Within this SCC the callee can reach the caller, so every choice
+      // costs one save. The final saveSet still includes these calls.
+      if (info.componentId == componentId)
+        continue;
+
+      for (const auto &name : names) {
+        auto &cost = intervals.at(name).saveCost;
+        info.clobber.forEach(
+            [&](Register reg) { ++cost[static_cast<std::size_t>(reg)]; });
+      }
     }
   }
 
   void allocateRegister(FunctionModule *function) {
-    auto &info = allocateResult[function];
+    auto &info = allocateResult.at(function);
     if (function->state == functionState::Declared) {
       info.localClobber = externRegisters;
-      info.clobber = info.localClobber;
       return;
     }
 
     LiveAnalyzer analyzer(*function);
+    computeSaveCost(analyzer, info.componentId);
     LinearScanRegisterAllocator allocator;
     auto &intervals = analyzer.getIntervals();
     allocator.linearScanRegisterAllocate(intervals, analyzer.getStackOnly());
@@ -124,11 +198,9 @@ public:
         info.localClobber.insert(*interval.regId);
       }
     }
-    info.clobber = info.localClobber;
 
     // Use the final register map to exclude spilled values at each call.
     for (const auto &[call, names] : analyzer.getLiveAcrossCalls()) {
-      info.callees.emplace(functionByName.at(call->calleeName));
       auto &liveRegs = info.liveAcross[call];
       for (const auto &name : names) {
         if (auto it = info.registerMap.find(name);
@@ -137,6 +209,38 @@ public:
         }
       }
     }
+  }
+
+  void allocateComponent(const std::vector<FunctionModule *> &component) {
+    RegisterSet clobber;
+    for (auto *function : component) {
+      allocateRegister(function);
+      const auto &info = allocateResult.at(function);
+      clobber |= info.localClobber;
+      for (auto *callee : info.callees) {
+        const auto &calleeInfo = allocateResult.at(callee);
+        if (calleeInfo.componentId != info.componentId)
+          clobber |= calleeInfo.clobber;
+      }
+    }
+    // Every member can reach all the other members of its SCC.
+    for (auto *function : component)
+      allocateResult.at(function).clobber = clobber;
+  }
+
+public:
+  std::unordered_map<FunctionModule *, FunctionInfo> allocateResult;
+  IRModules *modules;
+  explicit RegisterManager(IRModules &modules) : modules(&modules) {
+    for (const auto &function : modules.functions) {
+      functionByName.emplace(function->functionName, function.get());
+    }
+  }
+
+  void allocateRegisters() {
+    buildCallGraph();
+    for (const auto &component : findSCC())
+      allocateComponent(component);
   }
 
   void generateCallingConvention() {
@@ -207,19 +311,6 @@ public:
   }
 
   void solveSaveRegs() {
-    while (true) {
-      auto changed = false;
-      for (const auto &function : modules->functions) {
-        auto &info = allocateResult.at(function.get());
-        auto old = info.clobber;
-        for (auto *callee : info.callees) {
-          info.clobber |= allocateResult.at(callee).clobber;
-        }
-        changed |= old != info.clobber;
-      }
-      if (!changed)
-        break;
-    }
     for (const auto &function : modules->functions) {
       auto &info = allocateResult.at(function.get());
       for (const auto &[call, liveRegs] : info.liveAcross) {

@@ -16,6 +16,14 @@ std::any Mem2RegReplacer::visitOperand(Operand *operand) {
   return {};
 }
 
+void Mem2RegReplacer::replacePointer(Operand::SSA &ptr) {
+  auto it = replacements.find(ptr.SSAName);
+  if (it != replacements.end()) {
+    it->second.accept(this);
+    ptr = std::get<Operand::SSA>(it->second.operand);
+  }
+}
+
 std::any Mem2RegReplacer::visitPhiInst(PhiInst *inst) {
   for (auto &[value, predecessor] : inst->incoming) {
     value.accept(this);
@@ -47,12 +55,19 @@ std::any Mem2RegReplacer::visitCallInst(CallInst *inst) {
   return {};
 }
 
+std::any Mem2RegReplacer::visitLoadInst(LoadInst *inst) {
+  replacePointer(inst->ptrSSA);
+  return {};
+}
+
 std::any Mem2RegReplacer::visitStoreInst(StoreInst *inst) {
+  replacePointer(inst->ptrSSA);
   inst->storeValue.accept(this);
   return {};
 }
 
 std::any Mem2RegReplacer::visitGEPInst(GEPInst *inst) {
+  replacePointer(inst->initialPtr);
   for (auto &index : inst->indexOfElements) {
     index.accept(this);
   }
@@ -162,7 +177,8 @@ DominatorTreeBuilder::DominatorTreeBuilder(FunctionModule &function) {
   }
 }
 
-void Mem2RegPromoter::rename(BasicBlock *block, DominatorTreeBuilder *builder) {
+void Mem2RegPromoter::rename(BasicBlock *block,
+                             const DominatorTreeBuilder &builder) {
   std::deque<const std::string *> pushedList;
   auto push = [&](const std::string &name, const Operand &operand) {
     valueStacks[name].emplace_back(operand);
@@ -193,7 +209,7 @@ void Mem2RegPromoter::rename(BasicBlock *block, DominatorTreeBuilder *builder) {
       inst->incoming.emplace_back(valueStacks[name].back(), block);
     }
   }
-  for (auto &children : builder->domChildren[block]) {
+  for (auto &children : builder.domChildren.at(block)) {
     rename(children, builder);
   }
   for (auto &name : pushedList) {
@@ -222,7 +238,11 @@ void SlotChecker::checkEligibility(const Operand &operand) {
 SlotChecker::SlotChecker(std::unordered_map<std::string, MemorySlot> &slots)
     : slotMap(slots) {}
 
-Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function) {
+Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function)
+    : Mem2RegPromoter(function, DominatorTreeBuilder(*function)) {}
+
+Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function,
+                                 const DominatorTreeBuilder &builder) {
   if (!function->entry) {
     return;
   }
@@ -296,7 +316,6 @@ Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function) {
       }
     }
   }
-  DominatorTreeBuilder builder(*function);
   std::size_t phiCounter = 0;
   auto generatePhiSSA = [&](const std::string name) {
     return Operand::SSA{"_" + name + std::to_string(phiCounter++) + ".phi"};
@@ -329,7 +348,7 @@ Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function) {
       }
     }
   }
-  rename(function->entry, &builder);
+  rename(function->entry, builder);
   if (!replacements.empty()) {
     Mem2RegReplacer replacer(replacements);
     function->accept(&replacer);

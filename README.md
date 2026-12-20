@@ -76,10 +76,10 @@ make test VERBOSE=true
 | --- | ---: | --- |
 | [`semantic/`](tests/custom/semantic/) | 30 | 语义拒绝、借用权限、方法解析、内建项遮蔽 |
 | [`ir/`](tests/custom/ir/README.md) | 44 | 求值顺序、复杂控制流、聚合类型与容器边界 |
-| [`codegen/`](tests/custom/codegen/README.md) | 45 | 寄存器压力、深递归、栈帧与立即数边界 |
-| [`optimization/`](tests/custom/optimization/) | 2 | 热循环中的分支融合与控制流清理，记录 REIMU cycles |
+| [`codegen/`](tests/custom/codegen/README.md) | 52 | 寄存器压力、深递归、栈帧与立即数边界 |
+| [`optimization/`](tests/custom/optimization/) | 3 | 分支融合、控制流清理与公共子表达式消除（CSE），记录 REIMU cycles |
 
-`make test FILTER=custom` 共运行 166 项测试：121 个清单用例，加上从 `codegen` 自动派生的 45 项 IR 测试。`FILTER` 选目录，`STAGE` 选执行阶段：
+`make test FILTER=custom` 会运行全部自定义清单用例，并为每个 `codegen` 用例自动派生一项 IR 测试。`FILTER` 选目录，`STAGE` 选执行阶段：
 
 ```sh
 make test FILTER=custom:semantic

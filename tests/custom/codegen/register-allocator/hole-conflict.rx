@@ -1,0 +1,16 @@
+fn choose(a: i32, mode: i32, x: i32, y: i32) -> i32 {
+    if mode > 0 {
+        (x + y) * (x - y) + a * mode + x - y
+    } else {
+        // The difference can occupy the hole in a's live interval.
+        let sum = x + y;
+        let difference = x - y;
+        sum * difference - x * mode + y
+    }
+}
+
+fn main() {
+    println_i32(choose(17, 3, 9, 4));
+    println_i32(choose(17, 0, 9, 4));
+    println_i32(choose(17, -2, 5, 8));
+}

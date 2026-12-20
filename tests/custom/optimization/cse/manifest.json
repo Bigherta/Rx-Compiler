@@ -1,0 +1,11 @@
+[
+  {
+    "source": "global.rx",
+    "stage": "optimization",
+    "compilation_success": true,
+    "description": "Check chained CSE, operand order, sibling branches, loop phi inputs and nested GEPs across stores and calls.",
+    "io": [
+      { "input": "global.in", "output": "global.out" }
+    ]
+  }
+]

@@ -1,0 +1,21 @@
+fn combine(flag: i32, a: i32, b: i32, c: i32, d: i32, e: i32,
+           f: i32, g: i32, h: i32, i: i32, j: i32, k: i32,
+           l: i32, m: i32, n: i32, o: i32, p: i32, q: i32,
+           r: i32, s: i32, t: i32, u: i32, v: i32, w: i32) -> i32 {
+    if flag > 0 {
+        return a * 7;
+    }
+    // Evicting a cannot free the register occupied here by difference.
+    let sum = b + c;
+    let difference = d - e;
+    let product = f * g;
+    sum * difference + product - b + c - d + e - f + g - h + i - j + k
+        - l + m - n + o - p + q - r + s - t + u - v + w
+}
+
+fn main() {
+    println_i32(combine(0, 91, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+                        12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23));
+    println_i32(combine(1, 91, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+                        12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23));
+}

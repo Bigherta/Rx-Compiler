@@ -1,0 +1,27 @@
+fn combine(saved: i32) -> i32 {
+    let first = relay(2);
+    let second = relay(3);
+    saved + first * 10 + second
+}
+
+// This edge must propagate clobbers even though no value lives across it.
+fn relay(n: i32) -> i32 {
+    sum_down(n)
+}
+
+fn sum_down(n: i32) -> i32 {
+    if n == 0 {
+        return base(7);
+    }
+    let rest = relay(n - 1);
+    rest + n
+}
+
+fn base(x: i32) -> i32 {
+    println_i32(x);
+    x + 1
+}
+
+fn main() {
+    println_i32(combine(100));
+}

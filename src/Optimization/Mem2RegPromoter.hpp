@@ -12,6 +12,7 @@
 
 class Mem2RegReplacer : public IRBaseVisitor {
   std::unordered_map<std::string, Operand> &replacements;
+  void replacePointer(Operand::SSA &ptr);
 
 public:
   explicit Mem2RegReplacer(
@@ -23,6 +24,7 @@ public:
   std::any visitICmpInst(ICmpInst *inst) override;
   std::any visitCastInst(CastInst *inst) override;
   std::any visitCallInst(CallInst *inst) override;
+  std::any visitLoadInst(LoadInst *inst) override;
   std::any visitStoreInst(StoreInst *inst) override;
   std::any visitGEPInst(GEPInst *inst) override;
   std::any visitInsertvalueInst(InsertvalueInst *inst) override;
@@ -58,11 +60,13 @@ private:
   std::unordered_map<BasicBlock *, std::unordered_map<std::string, PhiInst *>>
       phiFor;
   std::unordered_map<std::string, std::deque<Operand>> valueStacks;
-  void rename(BasicBlock *block, DominatorTreeBuilder *builder);
+  void rename(BasicBlock *block, const DominatorTreeBuilder &builder);
 
 public:
   // Promote eligible scalar slots to SSA after building the function's CFG.
   Mem2RegPromoter(FunctionModule *function);
+  Mem2RegPromoter(FunctionModule *function,
+                  const DominatorTreeBuilder &builder);
   auto getScalarAlloca(Instruction *inst) -> AllocaInst *;
 };
 

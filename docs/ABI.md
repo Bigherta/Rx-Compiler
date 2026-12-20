@@ -22,7 +22,11 @@ RV32IM 后端使用 24 个可分配寄存器。内部函数通过寄存器返回
 | `t0`、`t1`、`t2` | 3 | 后端临时寄存器。并行拷贝时分别用于中转、破环和大偏移寻址；`t0` 也可用于标量返回。 |
 | `zero`、`ra`、`sp`、`gp`、`tp` | 5 | 保留其架构或运行时用途，不参与分配。 |
 
-寄存器池的初始顺序为 `t3`～`t6`、`a0`～`a7`、`s0`～`s11`，过期区间释放的寄存器放回队首。内部函数可以改写 `s` 寄存器，调用者按调用点保护活跃值。
+寄存器池的初始顺序为 `t3`～`t6`、`a0`～`a7`、`s0`～`s11`，过期区间释放的寄存器移到队首。分配器在与当前区间无冲突的寄存器中选择 `saveCost` 最小的一个，代价相同时按池中顺序选择。内部函数可以改写 `s` 寄存器，调用者按调用点保护活跃值。
+
+每个标量 SSA 在整个函数中只有一个存储位置。活跃区间由按起点排序的左闭右开段组成，分配器用双指针检查两组段是否相交。例如 `[0,4)`、`[8,12)` 之间的空洞可以容纳 `[4,8)`，但 `[4,9)` 与后一段冲突。
+
+寄存器用尽时，若某个寄存器上恰有一个值与当前区间冲突，该值就可以参与淘汰。分配器在这些候选值和当前值中，优先溢出下一次使用最晚的值；若使用位置相同，优先溢出活跃区间结束更晚的值。查询包含当前位置，Phi 的输入使用点记在对应前驱的末尾。
 
 寄存器分类须显式判断：RV32 的 `a0`～`a7` 编号位于 `s1` 和 `s2` 之间，不能用 `< Register::t3` 判断是否属于 `s` 组。
 
@@ -83,7 +87,9 @@ clobber(F)      = localClobber(F) ∪ ⋃ clobber(G)    （F 直接调用 G）
 saveSet(call)   = liveAcross(call) ∩ clobber(callee)
 ```
 
-外部函数的破坏集合按标准 ABI 保守取 `ra`、`t0`～`t6` 和 `a0`～`a7`。沿调用图反复取并集直到不再变化，再计算每个调用点的 `saveSet`。即使某次调用没有跨调用活跃值，也必须保留该调用边用于传播。
+外部函数的破坏集合按标准 ABI 保守取 `ra`、`t0`～`t6` 和 `a0`～`a7`。内部函数按调用图的强连通分量（SCC）自底向上分配。边从调用者指向被调函数，Tarjan 的出栈顺序保证跨分量调用的被调函数先完成分配。分量内所有函数共享同一个 `clobber`，由各成员的 `localClobber` 和所有直接调用的分量外函数的 `clobber` 取并集得到。即使调用点没有跨调用活跃值，也要保留调用边。
+
+`saveCost[r]` 按活跃区间统计：每跨过一个分量外的调用点，如果被调函数的 `clobber` 含有 `r`，代价就加一。同一函数的多个调用点分别计数，循环中的调用点按静态位置计一次。分量内的调用可以沿调用图回到当前函数，因此任一选中的寄存器都会进入该分量的 `clobber`。这部分代价对所有候选寄存器相同，选寄存器时省略，生成 `saveSet` 时照常处理。
 
 `liveAcross` 仅包含调用前已有且调用后仍需使用的寄存器值。最后一次使用发生在传参时的值、此次调用新定义的结果和已溢出的值均不计入。`ra` 由非叶函数序言和尾声单独保护。
 
@@ -109,11 +115,11 @@ lw   t3, 0(sp)     # 恢复旧值
 
 ## 后端接入与验证
 
-1. [LiveAnalyzer](../src/Optimization/LiveAnalyzer.hpp) 计算活跃区间和跨调用活跃值；[RegisterAllocator](../src/Optimization/RegisterAllocator.hpp) 独立完成各函数的 24 寄存器分配。
-2. [RegisterManager](../src/Optimization/RegisterManager.hpp) 根据最终分配结果生成全部调用约定，再求解 `clobber` 和 `saveSet`。生成约定不依赖被调函数的分配顺序。
+1. [RegisterManager](../src/Optimization/RegisterManager.hpp) 在尾递归消除后构建调用图，按 `findSCC()` 的返回顺序处理各分量，逐个确定 `clobber`。
+2. 分配每个内部函数时，[LiveAnalyzer](../src/Optimization/LiveAnalyzer.hpp) 提供活跃区间和各调用点的跨调用活跃值，`RegisterManager` 计算 `saveCost`，[RegisterAllocator](../src/Optimization/RegisterAllocator.hpp) 执行线性扫描。全部函数分配完成后，`RegisterManager` 生成调用约定并计算各调用点的 `saveSet`。
 3. [FrameManager](../src/backend/FrameManager.cpp) 根据调用约定布局栈帧，确定 `frameSize` 后解析传入栈槽。[CodeGenerator](../src/backend/CodeGenerator.cpp) 在函数入口、调用点和返回点读取同一份约定。
 
-验收时在 [自定义后端测试](../tests/custom/codegen/) 中覆盖 17、24、25 个同时活跃的标量，参数交换与重复源，返回寄存器跨调用保值，递归与互递归，外部运行时调用，以及大栈帧中的聚合参数和返回值。通过生成的汇编区分传参栈槽、调用保护和真正的寄存器溢出。
+[寄存器分配测试](../tests/custom/codegen/register-allocator/) 覆盖 24、25、26 个同时活跃的标量、分支空洞复用、循环回边和跨调用保值。[其他后端测试](../tests/custom/codegen/) 还覆盖参数交换与重复源、递归与互递归、外部运行时调用，以及大栈帧中的聚合参数和返回值。通过生成的汇编区分传参栈槽、调用保护和真正的寄存器溢出。
 
 ```sh
 make test FILTER=official:codegen,custom:codegen STAGE=codegen

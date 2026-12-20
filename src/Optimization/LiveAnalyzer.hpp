@@ -4,6 +4,8 @@
 #include "IRBaseVisitor.hpp"
 #include "IRGenerator.hpp"
 #include <any>
+#include <array>
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -18,12 +20,16 @@ struct LiveRange {
 };
 
 struct LiveInterval {
+  // After the backward scan, ranges are disjoint and ordered by start.
   std::vector<LiveRange> liveRanges;
+  std::vector<int> usePositions;
   std::optional<Register> regId;
-  bool crossCall = false;
+  std::array<std::size_t, 32> saveCost{};
+
   int startPoint() const;
   int endPoint() const;
   void addRange(int start, int end);
+  int nextUseAtOrAfter(int position) const;
 };
 
 struct BlockLiveInfo {

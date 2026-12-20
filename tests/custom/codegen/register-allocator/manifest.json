@@ -3,7 +3,7 @@
     "source": "reuse.rx",
     "stage": "codegen",
     "compilation_success": true,
-    "description": "Keep four distinct parameters live, then consume them in pairs and reuse the intermediate results.",
+    "description": "Reuse registers after pairwise arithmetic and across mutually exclusive branches with 24 live parameters.",
     "io": [{"input": null, "output": "reuse.out"}]
   },
   {
@@ -14,10 +14,52 @@
     "io": [{"input": null, "output": "spill.out"}]
   },
   {
+    "source": "spill-pressure.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Keep 24 parameters live while defining two products, then reload both after the reduction.",
+    "io": [{"input": null, "output": "spill-pressure.out"}]
+  },
+  {
+    "source": "hole-conflict.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Reuse a parameter's register on one arm and keep it intact through the other arm's arithmetic.",
+    "io": [{"input": null, "output": "hole-conflict.out"}]
+  },
+  {
+    "source": "multi-conflict.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Force a spill while a branch-local temporary shares a register with a parameter live on the other arm.",
+    "io": [{"input": null, "output": "multi-conflict.out"}]
+  },
+  {
+    "source": "loop-pressure.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Rotate 24 values across a loop backedge with a live counter and a cycle of register and stack phi copies.",
+    "io": [{"input": null, "output": "loop-pressure.out"}]
+  },
+  {
     "source": "across-call.rx",
     "stage": "codegen",
     "compilation_success": true,
     "description": "Keep a parameter and a computed value across a call that updates an address-taken local and returns a scalar.",
     "io": [{"input": null, "output": "across-call.out"}]
+  },
+  {
+    "source": "call-pressure.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Preserve 24 parameters and a product across a nested call and consume its return value after the parameters.",
+    "io": [{"input": null, "output": "call-pressure.out"}]
+  },
+  {
+    "source": "recursive-clobber.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Preserve values across repeated calls into a recursive component with an external call and an edge without live values.",
+    "io": [{"input": null, "output": "recursive-clobber.out"}]
   }
 ]

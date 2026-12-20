@@ -1,20 +1,22 @@
 #include "LiveAnalyzer.hpp"
 #include <algorithm>
 #include <deque>
+#include <limits>
 #include <variant>
 
 int LiveInterval::startPoint() const { return liveRanges.front().startPoint; }
 
-int LiveInterval::endPoint() const { return liveRanges.front().endPoint; }
+int LiveInterval::endPoint() const { return liveRanges.back().endPoint; }
 
 void LiveInterval::addRange(int start, int end) {
-  if (liveRanges.empty()) {
+  if (liveRanges.empty() || end < liveRanges.back().startPoint) {
     liveRanges.emplace_back(start, end);
-  } else {
-    liveRanges.front().startPoint =
-        std::min(start, liveRanges.front().startPoint);
-    liveRanges.front().endPoint = std::max(end, liveRanges.front().endPoint);
+    return;
   }
+
+  auto &last = liveRanges.back();
+  last.startPoint = std::min(start, last.startPoint);
+  last.endPoint = std::max(end, last.endPoint);
 }
 
 void InstLiveInfo::addUse(const Operand &operand) {
@@ -178,16 +180,16 @@ LiveAnalyzer::LiveAnalyzer(FunctionModule &function) {
       }
 
       if (auto *call = dynamic_cast<CallInst *>(inst)) {
-        // Create the call graph edge before iterating over live values.
+        // Every call needs a saveSet, even when no values live across it.
         auto &across = liveAcrossCalls[call];
         for (const auto &[name, end] : liveEndWithUnknownStart) {
-          intervals[name].crossCall = true;
           across.push_back(name);
         }
       }
 
       for (auto &use : info.uses) {
         liveEndWithUnknownStart.try_emplace(use, info.position + 1);
+        intervals[use].usePositions.emplace_back(info.position);
       }
     };
     std::reverse(reversePostOrder.begin(), reversePostOrder.end());
@@ -203,13 +205,30 @@ LiveAnalyzer::LiveAnalyzer(FunctionModule &function) {
       }
       for (auto &phi : block->phis) {
         processDef(phi->resultSSA.SSAName, info.startPoint);
+        for (auto &[operand, pred] : phi->incoming) {
+          if (auto *ssa = std::get_if<Operand::SSA>(&operand.operand);
+              ssa && ssa->SSAName != "poison") {
+            intervals[ssa->SSAName].usePositions.emplace_back(
+                blockInfo.at(pred).endPoint - 1);
+          }
+        }
       }
       for (auto &[name, end] : liveEndWithUnknownStart) {
         intervals[name].addRange(info.startPoint, end);
       }
       liveEndWithUnknownStart.clear();
     }
+    for (auto &[ssa, interval] : intervals) {
+      std::sort(interval.usePositions.begin(), interval.usePositions.end());
+      std::reverse(interval.liveRanges.begin(), interval.liveRanges.end());
+    }
   }
+}
+
+int LiveInterval::nextUseAtOrAfter(int position) const {
+  auto it =
+      std::lower_bound(usePositions.begin(), usePositions.end(), position);
+  return it == usePositions.end() ? std::numeric_limits<int>::max() : *it;
 }
 
 std::any LiveAnalyzer::visitAllocaInst(AllocaInst *inst) {

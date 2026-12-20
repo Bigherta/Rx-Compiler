@@ -4,6 +4,7 @@
 #include "IR/IRPrinter.hpp"
 #include "InstructionEliminator.hpp"
 #include "Optimization/CFGOptimizer.hpp"
+#include "Optimization/CSEOptimizer.hpp"
 #include "Optimization/DCEOptimizer.hpp"
 #include "Optimization/Mem2RegPromoter.hpp"
 #include "Optimization/ReplacementOptimizer.hpp"
@@ -164,7 +165,9 @@ int main(int argc, char **argv) {
 
   for (auto &function : modules.functions) {
     CFGBuilder cfg(*function);
-    Mem2RegPromoter mem2reg(function.get());
+    DominatorTreeBuilder domTree(*function);
+    Mem2RegPromoter mem2reg(function.get(), domTree);
+    CSEOptimizer cse(*function, domTree);
   }
 
   DCEOptimizer dceOptimizer;
@@ -179,9 +182,7 @@ int main(int argc, char **argv) {
     modules.accept(&printer);
   } else {
     RegisterManager manager(modules);
-    for (const auto &function : modules.functions) {
-      manager.allocateRegister(function.get());
-    }
+    manager.allocateRegisters();
     manager.generateCallingConvention();
     manager.solveSaveRegs();
 
