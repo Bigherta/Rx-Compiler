@@ -19,8 +19,8 @@ public:
   std::any visitICmpInst(ICmpInst *) override;
   std::any visitCastInst(CastInst *) override;
   std::any visitGEPInst(GEPInst *) override;
-  std::any visitInsertvalueInst(InsertvalueInst *) override;
-  std::any visitExtractvalueInst(ExtractvalueInst *) override;
+  std::any visitInsertValueInst(InsertValueInst *) override;
+  std::any visitExtractValueInst(ExtractValueInst *) override;
 
 private:
   DCEOptimizer *optimizer;
@@ -42,9 +42,9 @@ public:
   std::any visitCastInst(CastInst *) override;
   std::any visitCallInst(CallInst *) override;
   std::any visitGEPInst(GEPInst *) override;
-  std::any visitInsertvalueInst(InsertvalueInst *) override;
-  std::any visitExtractvalueInst(ExtractvalueInst *) override;
-  std::any visitCondInst(CondInst *) override;
+  std::any visitInsertValueInst(InsertValueInst *) override;
+  std::any visitExtractValueInst(ExtractValueInst *) override;
+  std::any visitCondBrInst(CondBrInst *) override;
   std::any visitReturnInst(ReturnInst *) override;
 
 private:

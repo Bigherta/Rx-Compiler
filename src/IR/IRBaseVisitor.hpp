@@ -57,13 +57,13 @@ public:
 
   std::any visitGEPInst(GEPInst *) override { return {}; }
 
-  std::any visitInsertvalueInst(InsertvalueInst *) override { return {}; }
+  std::any visitInsertValueInst(InsertValueInst *) override { return {}; }
 
-  std::any visitExtractvalueInst(ExtractvalueInst *) override { return {}; }
+  std::any visitExtractValueInst(ExtractValueInst *) override { return {}; }
 
   std::any visitBrInst(BrInst *) override { return {}; }
 
-  std::any visitCondInst(CondInst *) override { return {}; }
+  std::any visitCondBrInst(CondBrInst *) override { return {}; }
 
   std::any visitReturnInst(ReturnInst *) override { return {}; }
 };

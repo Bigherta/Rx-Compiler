@@ -43,8 +43,8 @@ bool SemanticAnalyzer::isIntegerType(const Type &type) {
 
 SemanticAnalyzer::SemanticAnalyzer(SymbolCollector &&collector) {
   error = collector.error;
-  currentScope = std::make_unique<globalScope>(std::move(collector), &error);
-  globalScopeVisitor = static_cast<globalScope *>(currentScope.get());
+  currentScope = std::make_unique<GlobalScope>(std::move(collector), &error);
+  globalScopeVisitor = static_cast<GlobalScope *>(currentScope.get());
   builtinFunctions.emplace(
       "get_i32", std::make_unique<FunctionSymbol>(
                      "get_i32", Type{TypeKind::I32}, std::vector<Type>{}));
@@ -58,9 +58,9 @@ SemanticAnalyzer::SemanticAnalyzer(SymbolCollector &&collector) {
                                        std::vector<Type>{Type{TypeKind::I32}}));
 }
 
-implementationScope *SemanticAnalyzer::findImplementationScope(Scope *scope) {
+ImplementationScope *SemanticAnalyzer::findImplementationScope(Scope *scope) {
   while (scope) {
-    if (auto *implScope = dynamic_cast<implementationScope *>(scope)) {
+    if (auto *implScope = dynamic_cast<ImplementationScope *>(scope)) {
       return implScope;
     }
     scope = scope->parentScope;
@@ -68,7 +68,7 @@ implementationScope *SemanticAnalyzer::findImplementationScope(Scope *scope) {
   return nullptr;
 }
 
-Type SemanticAnalyzer::parseIntegerLiteral(const position &position,
+Type SemanticAnalyzer::parseIntegerLiteral(const Position &position,
                                            std::string literal, bool isNegative,
                                            Type *expected) {
   literal.erase(std::remove(literal.begin(), literal.end(), '_'),
@@ -544,7 +544,7 @@ std::any SemanticAnalyzer::visitImplDeclItem(ImplDeclItemNode *node) {
   }
 
   auto parent = std::move(currentScope);
-  auto implScope = std::make_unique<implementationScope>(
+  auto implScope = std::make_unique<ImplementationScope>(
       structSymbol->structSymbols, globalScopeVisitor->typeNameSpace);
   implScope->structName = structName;
   implScope->parentScope = parent.get();
@@ -559,7 +559,7 @@ std::any SemanticAnalyzer::visitImplDeclItem(ImplDeclItemNode *node) {
 }
 
 std::any SemanticAnalyzer::visitFunctionDeclItem(FunctionDeclItemNode *node) {
-  auto *structScope = dynamic_cast<implementationScope *>(currentScope.get());
+  auto *structScope = dynamic_cast<ImplementationScope *>(currentScope.get());
   Type returnType(TypeKind::Unit);
   if (node->returnType != std::nullopt) {
     returnType = std::any_cast<Type>(node->returnType->get()->accept(this));
@@ -649,7 +649,7 @@ void SemanticAnalyzer::analyzeConstantDecl(ConstantSymbol *constant,
   }
 
   auto parent = std::move(currentScope);
-  auto implScope = std::make_unique<implementationScope>(
+  auto implScope = std::make_unique<ImplementationScope>(
       owner->structSymbols, globalScopeVisitor->typeNameSpace);
   implScope->structName = owner->name;
   implScope->parentScope = parent.get();
@@ -1124,7 +1124,7 @@ void SemanticAnalyzer::checkStruct() {
         structSymbol->traitValid.reset(3);
       }
       if (structSymbol->dependencyChecked ==
-          StructSymbol::dependencyCheckState::NotAccess) {
+          StructSymbol::DependencyCheckState::NotAccess) {
         analyzeStructDependency(*structSymbol);
       }
       for (const auto &[name, fieldType] : structSymbol->structFields) {
@@ -1259,26 +1259,26 @@ void SemanticAnalyzer::checkStruct() {
 }
 
 void SemanticAnalyzer::analyzeStructDependency(StructSymbol &symbol) {
-  symbol.dependencyChecked = StructSymbol::dependencyCheckState::checking;
+  symbol.dependencyChecked = StructSymbol::DependencyCheckState::checking;
   for (auto *dependencySymbol : symbol.dependency) {
     switch (dependencySymbol->dependencyChecked) {
-    case StructSymbol::dependencyCheckState::NotAccess: {
+    case StructSymbol::DependencyCheckState::NotAccess: {
       analyzeStructDependency(*dependencySymbol);
       break;
     }
-    case StructSymbol::dependencyCheckState::checking: {
+    case StructSymbol::DependencyCheckState::checking: {
       error.occur(symbol.pos,
                   "Invalid Struct: by-value dependency from `" + symbol.name +
                       "` to `" + dependencySymbol->name +
                       "` creates a recursive type with no finite size");
       break;
     }
-    case StructSymbol::dependencyCheckState::checked: {
+    case StructSymbol::DependencyCheckState::checked: {
       continue;
     }
     }
   }
-  symbol.dependencyChecked = StructSymbol::dependencyCheckState::checked;
+  symbol.dependencyChecked = StructSymbol::DependencyCheckState::checked;
 }
 
 void SemanticAnalyzer::checkConstant() {
@@ -1381,7 +1381,7 @@ void SemanticAnalyzer::preprocessArrayLengths() {
     if (auto *structSymbol =
             dynamic_cast<StructSymbol *>(globalSymbol.second.get())) {
       auto parent = std::move(currentScope);
-      auto implScope = std::make_unique<implementationScope>(
+      auto implScope = std::make_unique<ImplementationScope>(
           structSymbol->structSymbols, globalScopeVisitor->typeNameSpace);
       implScope->structName = structSymbol->name;
       implScope->parentScope = parent.get();
@@ -3030,19 +3030,19 @@ ExprInfo SemanticAnalyzer::analyzeExpr(ExprNode *node, Type *expected) {
     return info;
   };
   switch (node->kind) {
-  case nodeKind::LiteralExpr:
+  case NodeKind::LiteralExpr:
     return saveSemantic(analyzeLiteralExpr(static_cast<LiteralExprNode *>(node),
                                            expected, false));
-  case nodeKind::ArrayExpr:
+  case NodeKind::ArrayExpr:
     return saveSemantic(
         analyzeArrayExpr(static_cast<ArrayExprNode *>(node), expected));
-  case nodeKind::BlockExpr:
+  case NodeKind::BlockExpr:
     return saveSemantic(
         analyzeBlockExpr(static_cast<BlockExprNode *>(node), expected));
-  case nodeKind::IfExpr:
+  case NodeKind::IfExpr:
     return saveSemantic(
         analyzeIfExpr(static_cast<IfExprNode *>(node), expected));
-  case nodeKind::InfiniteLoopExpr:
+  case NodeKind::InfiniteLoopExpr:
     return saveSemantic(
         analyzeLoopExpr(static_cast<InfiniteLoopExprNode *>(node), expected));
   default:

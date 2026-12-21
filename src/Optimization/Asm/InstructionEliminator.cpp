@@ -217,13 +217,13 @@ bool InstructionEliminator::mulImmEliminate(
     auto *factor = dynamic_cast<RV32IM_LiInst *>(insts[i - 1].get());
     if (!multiply || !factor || factor->rd == Register::zero)
       continue;
-    bool factorOnLeft = multiply->rs1 == factor->rd;
-    bool factorOnRight = multiply->rs2 == factor->rd;
+    const bool factorOnLeft = multiply->rs1 == factor->rd;
+    const bool factorOnRight = multiply->rs2 == factor->rd;
+    if (factorOnLeft == factorOnRight)
+      continue;
     Register input = factorOnLeft ? multiply->rs2 : multiply->rs1;
     Register result = multiply->rd;
     if (factor->rd != result && !deadAfter[i].contains(factor->rd))
-      continue;
-    if (!deadAfter[i].contains(factor->rd) && factorOnLeft && factorOnRight)
       continue;
     // Constant GEP index and stride: compute the low RV32 word directly.
     auto multiplier = static_cast<std::uint32_t>(factor->imm);

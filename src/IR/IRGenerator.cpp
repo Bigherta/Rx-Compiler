@@ -14,7 +14,7 @@
 #include <variant>
 #include <vector>
 
-TypeModule::TypeModule(llvmTypeKind kind) : kind(kind) {}
+TypeModule::TypeModule(LLVMTypeKind kind) : kind(kind) {}
 
 TypeModule::TypeModule(TypeModule &&other) {
   kind = other.kind;
@@ -54,59 +54,59 @@ TypeModule &TypeModule::operator=(const TypeModule &other) {
 TypeModule TypeModule::lowerType(const Type *typePtr, bool isReturnType) {
   switch (typePtr->kind) {
   case TypeKind::I32: {
-    auto type = TypeModule(llvmTypeKind::I32);
+    auto type = TypeModule(LLVMTypeKind::I32);
     type.isSigned = true;
     return type;
   }
   case TypeKind::U32: {
-    auto type = TypeModule(llvmTypeKind::I32);
+    auto type = TypeModule(LLVMTypeKind::I32);
     type.isSigned = false;
     return type;
   }
   case TypeKind::Isize: {
-    auto type = TypeModule(llvmTypeKind::I32);
+    auto type = TypeModule(LLVMTypeKind::I32);
     type.isSigned = true;
     return type;
   }
   case TypeKind::Usize: {
-    auto type = TypeModule(llvmTypeKind::I32);
+    auto type = TypeModule(LLVMTypeKind::I32);
     type.isSigned = false;
     return type;
   }
   case TypeKind::Bool: {
-    return TypeModule(llvmTypeKind::I8);
+    return TypeModule(LLVMTypeKind::I8);
   }
   case TypeKind::Unit: {
     if (!isReturnType) {
-      auto type = TypeModule(llvmTypeKind::Struct);
+      auto type = TypeModule(LLVMTypeKind::Struct);
       type.structName.emplace("builtin_Unit");
       return type;
     } else {
-      auto type = TypeModule(llvmTypeKind::Void);
+      auto type = TypeModule(LLVMTypeKind::Void);
       return type;
     }
   }
   case TypeKind::MutReference:
   case TypeKind::ImmutReference: {
-    return TypeModule(llvmTypeKind::Ptr);
+    return TypeModule(LLVMTypeKind::Ptr);
   }
   case TypeKind::Vec: {
-    auto type = TypeModule(llvmTypeKind::Struct);
+    auto type = TypeModule(LLVMTypeKind::Struct);
     type.structName.emplace("builtin_Vec");
     return type;
   }
   case TypeKind::Box: {
-    return TypeModule(llvmTypeKind::Ptr);
+    return TypeModule(LLVMTypeKind::Ptr);
   }
   case TypeKind::Array: {
-    auto type = TypeModule(llvmTypeKind::Array);
+    auto type = TypeModule(LLVMTypeKind::Array);
     type.length = std::get<long long>(typePtr->arrayLen.value().value);
     type.innerType = std::make_unique<TypeModule>(
         lowerType(typePtr->elementType.get(), false));
     return type;
   }
   case TypeKind::Struct: {
-    auto type = TypeModule(llvmTypeKind::Struct);
+    auto type = TypeModule(LLVMTypeKind::Struct);
     type.structName.emplace(typePtr->structName.value());
     return type;
   }
@@ -162,6 +162,24 @@ Operand::Operand(Unit unit) : operand(unit) {}
 
 Operand::Operand(Null null) : operand(null) {}
 
+bool Operand::operator<(const Operand &other) const {
+  if (operand.index() != other.operand.index()) {
+    return operand.index() < other.operand.index();
+  }
+  if (const auto *lhs = std::get_if<SSA>(&operand)) {
+    const auto &rhs = std::get<SSA>(other.operand);
+    return lhs->SSAName < rhs.SSAName;
+  }
+  if (const auto *lhs = std::get_if<Immediate>(&operand)) {
+    const auto &rhs = std::get<Immediate>(other.operand);
+    if (lhs->constValue.index() != rhs.constValue.index()) {
+      return lhs->constValue.index() < rhs.constValue.index();
+    }
+    return lhs->getValue() < rhs.getValue();
+  }
+  return false;
+}
+
 bool operator==(const Operand &a, const Operand &b) {
   if (a.operand.index() == b.operand.index()) {
     if (a.operand.index() == 0) {
@@ -197,7 +215,7 @@ StoreInst::StoreInst(std::unique_ptr<TypeModule> &&type, const Operand &operand,
                      const Operand::SSA &ptr)
     : storeType(std::move(type)), storeValue(operand), ptrSSA(ptr) {}
 
-BinaryInst::BinaryInst(BinaryIntergerOperator kind,
+BinaryInst::BinaryInst(BinaryIntegerOperator kind,
                        std::unique_ptr<TypeModule> &&type, const Operand &left,
                        const Operand &right, const Operand::SSA &storePtr)
     : opKind(kind), type(std::move(type)), leftChild(left), rightChild(right),
@@ -234,7 +252,7 @@ GEPInst::GEPInst(const Operand::SSA &result,
     : resultPtr(result), getObjType(std::move(objectType)), initialPtr(initial),
       indexOfElements(std::move(indices)) {}
 
-InsertvalueInst::InsertvalueInst(const Operand::SSA &result,
+InsertValueInst::InsertValueInst(const Operand::SSA &result,
                                  std::unique_ptr<TypeModule> &&aggregate,
                                  const Operand::SSA &aggregateValue,
                                  std::unique_ptr<TypeModule> &&elementType,
@@ -244,7 +262,7 @@ InsertvalueInst::InsertvalueInst(const Operand::SSA &result,
       aggregatePtr(aggregateValue), newElementType(std::move(elementType)),
       newElementValue(elementValue), indexOfElements(std::move(indices)) {}
 
-ExtractvalueInst::ExtractvalueInst(std::unique_ptr<TypeModule> &&extract,
+ExtractValueInst::ExtractValueInst(std::unique_ptr<TypeModule> &&extract,
                                    const Operand::SSA &result,
                                    std::unique_ptr<TypeModule> &&aggregate,
                                    const Operand::SSA &aggregateValue,
@@ -257,8 +275,8 @@ BasicBlock::BasicBlock(const std::string &name) : blockName(name) {}
 
 BrInst::BrInst(BasicBlock *jumpTarget) : jumpTarget(jumpTarget) {}
 
-CondInst::CondInst(const Operand &cond, BasicBlock *trueTarget,
-                   BasicBlock *falseTarget)
+CondBrInst::CondBrInst(const Operand &cond, BasicBlock *trueTarget,
+                       BasicBlock *falseTarget)
     : cond(cond), trueTarget(trueTarget), falseTarget(falseTarget) {}
 
 ReturnInst::ReturnInst(std::unique_ptr<TypeModule> &&returnType)
@@ -269,7 +287,7 @@ ReturnInst::ReturnInst(std::unique_ptr<TypeModule> &&returnType,
     : returnType(std::move(returnType)), returnValue(returnValue) {}
 
 FunctionModule::FunctionModule(FunctionSymbol *symbol)
-    : symbol(symbol), state(functionState::Declared),
+    : symbol(symbol), state(FunctionState::Declared),
       functionName(symbol->mangledName),
       returnType(std::make_unique<TypeModule>(
           TypeModule::lowerType(&symbol->returnType, true))) {
@@ -282,7 +300,7 @@ FunctionModule::FunctionModule(FunctionSymbol *symbol)
 }
 
 FunctionModule::FunctionModule(
-    functionState state, const std::string &funcName,
+    FunctionState state, const std::string &funcName,
     std::unique_ptr<TypeModule> &&returnType,
     std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>
         &&paramTypes)
@@ -297,38 +315,38 @@ IRModules::IRModules(const SemanticAnalyzer *analyzer) : analyzer(analyzer) {
     functionModuleMap.emplace(symbol, module);
   };
   functions.emplace_back(std::make_unique<FunctionModule>(
-      functionState::Declared, "get_i32",
-      std::make_unique<TypeModule>(llvmTypeKind::I32),
+      FunctionState::Declared, "get_i32",
+      std::make_unique<TypeModule>(LLVMTypeKind::I32),
       std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>()));
   registerExternalFunction("get_i32");
 
   std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>> printParams;
-  printParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
+  printParams.emplace_back(std::make_unique<TypeModule>(LLVMTypeKind::I32),
                            Operand::SSA{});
   functions.emplace_back(std::make_unique<FunctionModule>(
-      functionState::Declared, "print_i32",
-      std::make_unique<TypeModule>(llvmTypeKind::Void),
+      FunctionState::Declared, "print_i32",
+      std::make_unique<TypeModule>(LLVMTypeKind::Void),
       std::move(printParams)));
   registerExternalFunction("print_i32");
 
   std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>
       printlnParams;
-  printlnParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
+  printlnParams.emplace_back(std::make_unique<TypeModule>(LLVMTypeKind::I32),
                              Operand::SSA{});
   functions.emplace_back(std::make_unique<FunctionModule>(
-      functionState::Declared, "println_i32",
-      std::make_unique<TypeModule>(llvmTypeKind::Void),
+      FunctionState::Declared, "println_i32",
+      std::make_unique<TypeModule>(LLVMTypeKind::Void),
       std::move(printlnParams)));
   registerExternalFunction("println_i32");
 
   std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>> allocParams;
-  allocParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
+  allocParams.emplace_back(std::make_unique<TypeModule>(LLVMTypeKind::I32),
                            Operand::SSA{});
-  allocParams.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
+  allocParams.emplace_back(std::make_unique<TypeModule>(LLVMTypeKind::I32),
                            Operand::SSA{});
   functions.emplace_back(std::make_unique<FunctionModule>(
-      functionState::Declared, "__rx_alloc",
-      std::make_unique<TypeModule>(llvmTypeKind::Ptr), std::move(allocParams)));
+      FunctionState::Declared, "__rx_alloc",
+      std::make_unique<TypeModule>(LLVMTypeKind::Ptr), std::move(allocParams)));
 
   auto builtinUnitStruct = std::make_unique<StructModule>();
   builtinUnitStruct->structName = "builtin_Unit";
@@ -337,36 +355,36 @@ IRModules::IRModules(const SemanticAnalyzer *analyzer) : analyzer(analyzer) {
   auto builtinVecStruct = std::make_unique<StructModule>();
   builtinVecStruct->structName = "builtin_Vec";
   builtinVecStruct->fields.emplace_back(
-      std::make_unique<TypeModule>(llvmTypeKind::Ptr));
+      std::make_unique<TypeModule>(LLVMTypeKind::Ptr));
   builtinVecStruct->fields.emplace_back(
-      std::make_unique<TypeModule>(llvmTypeKind::I32));
+      std::make_unique<TypeModule>(LLVMTypeKind::I32));
   builtinVecStruct->fields.emplace_back(
-      std::make_unique<TypeModule>(llvmTypeKind::I32));
+      std::make_unique<TypeModule>(LLVMTypeKind::I32));
   structs.emplace_back(std::move(builtinVecStruct));
   structModuleMap.emplace(structs.back()->structName, structs.back().get());
   addRxItems(analyzer);
 }
 
-Operand::SSA FunctionConstextRecord::makeSSA(const std::string &name,
-                                             SSAType kind) {
+Operand::SSA FunctionContextRecord::makeSSA(const std::string &name,
+                                            SSAType kind) {
   const bool isAddress = kind == SSAType::Addr;
   auto &counter = isAddress ? addrCounter : valueCounter;
   return Operand::SSA{"_" + name + std::to_string(counter++) +
                       (isAddress ? ".addr" : ".value")};
 }
 
-Operand::SSA FunctionConstextRecord::makeSSA(SSAType kind) {
+Operand::SSA FunctionContextRecord::makeSSA(SSAType kind) {
   const bool isAddress = kind == SSAType::Addr;
   auto &counter = isAddress ? addrCounter : valueCounter;
   return Operand::SSA{"__" + std::to_string(counter++) +
                       (isAddress ? ".addr" : ".value")};
 }
 
-std::string FunctionConstextRecord::generateBasicBlockName() {
+std::string FunctionContextRecord::generateBasicBlockName() {
   return "BasicBlock." + std::to_string(basicBlockCounter++);
 }
 
-void FunctionConstextRecord::clear() {
+void FunctionContextRecord::clear() {
   addrCounter = 0;
   valueCounter = 0;
   basicBlockCounter = 0;
@@ -446,20 +464,20 @@ std::any GEPInst::accept(IRVisitor *visitor) {
   return visitor->visitGEPInst(this);
 }
 
-std::any InsertvalueInst::accept(IRVisitor *visitor) {
-  return visitor->visitInsertvalueInst(this);
+std::any InsertValueInst::accept(IRVisitor *visitor) {
+  return visitor->visitInsertValueInst(this);
 }
 
-std::any ExtractvalueInst::accept(IRVisitor *visitor) {
-  return visitor->visitExtractvalueInst(this);
+std::any ExtractValueInst::accept(IRVisitor *visitor) {
+  return visitor->visitExtractValueInst(this);
 }
 
 std::any BrInst::accept(IRVisitor *visitor) {
   return visitor->visitBrInst(this);
 }
 
-std::any CondInst::accept(IRVisitor *visitor) {
-  return visitor->visitCondInst(this);
+std::any CondBrInst::accept(IRVisitor *visitor) {
+  return visitor->visitCondBrInst(this);
 }
 
 void IRModules::addRxItems(const SemanticAnalyzer *analyzer) {
@@ -602,7 +620,7 @@ std::optional<Operand> IRGenerator::emitPlace(ExprNode *node) {
     case AdjustmentKind::Deref: {
       auto nextAddress = guard.makeSSA(SSAType::Addr);
       currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::Ptr), operand,
+          std::make_unique<TypeModule>(LLVMTypeKind::Ptr), operand,
           nextAddress));
       operand = nextAddress;
       break;
@@ -681,9 +699,9 @@ std::any IRGenerator::visitFunctionDeclItem(FunctionDeclItemNode *node) {
   }
   auto visitor = node->functionBody->accept(this);
   if (!currentBlock->terminator) {
-    if (currentFunction->returnType->kind == llvmTypeKind::Void) {
+    if (currentFunction->returnType->kind == LLVMTypeKind::Void) {
       currentBlock->terminator = std::make_unique<ReturnInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::Void));
+          std::make_unique<TypeModule>(LLVMTypeKind::Void));
     } else {
       auto _ = std::make_unique<TypeModule>(TypeModule::lowerType(
           &node->functionBody->semantic->adjustedType, true));
@@ -691,7 +709,7 @@ std::any IRGenerator::visitFunctionDeclItem(FunctionDeclItemNode *node) {
           std::move(_), std::any_cast<std::optional<Operand>>(visitor).value());
     }
   }
-  currentFunction->state = functionState::Defined;
+  currentFunction->state = FunctionState::Defined;
   return {};
 }
 
@@ -783,17 +801,17 @@ std::any IRGenerator::visitUnaryExpr(UnaryExprNode *node) {
   }
   auto valueSSA = guard.makeSSA(SSAType::Value);
   if (node->op == UnaryOperator::NEG) {
-    auto type = std::make_unique<TypeModule>(llvmTypeKind::I32);
+    auto type = std::make_unique<TypeModule>(LLVMTypeKind::I32);
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Sub, std::move(type),
+        BinaryIntegerOperator::Sub, std::move(type),
         Operand(Operand::Immediate(0ll)), *operand, valueSSA));
   } else {
     auto type = std::make_unique<TypeModule>(
         node->semantic->adjustedType.kind == TypeKind::Bool
-            ? llvmTypeKind::I8
-            : llvmTypeKind::I32);
+            ? LLVMTypeKind::I8
+            : LLVMTypeKind::I32);
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Xor, std::move(type),
+        BinaryIntegerOperator::Xor, std::move(type),
         Operand(Operand::Immediate(
             node->semantic->adjustedType.kind == TypeKind::Bool ? 1ll : -1ll)),
         *operand, valueSSA));
@@ -814,31 +832,31 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
       node->op == BinaryOperator::ShiftRight) {
     auto countSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::And,
-        std::make_unique<TypeModule>(llvmTypeKind::I32), *rightOperand,
+        BinaryIntegerOperator::And,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), *rightOperand,
         Operand(Operand::Immediate(31ll)), countSSA));
     rightOperand = Operand(countSSA);
   }
   auto valueSSA = guard.makeSSA(SSAType::Value);
   switch (node->op) {
   case BinaryOperator::Add: {
-    auto type = std::make_unique<TypeModule>(llvmTypeKind::I32);
+    auto type = std::make_unique<TypeModule>(LLVMTypeKind::I32);
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Add, std::move(type), *leftOperand,
+        BinaryIntegerOperator::Add, std::move(type), *leftOperand,
         *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
   case BinaryOperator::Sub: {
-    auto type = std::make_unique<TypeModule>(llvmTypeKind::I32);
+    auto type = std::make_unique<TypeModule>(LLVMTypeKind::I32);
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Sub, std::move(type), *leftOperand,
+        BinaryIntegerOperator::Sub, std::move(type), *leftOperand,
         *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
   case BinaryOperator::Mul: {
-    auto type = std::make_unique<TypeModule>(llvmTypeKind::I32);
+    auto type = std::make_unique<TypeModule>(LLVMTypeKind::I32);
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Mul, std::move(type), *leftOperand,
+        BinaryIntegerOperator::Mul, std::move(type), *leftOperand,
         *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
@@ -846,8 +864,8 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
     auto type = std::make_unique<TypeModule>(
         TypeModule::lowerType(&node->semantic->adjustedType, false));
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        type->isSigned ? BinaryIntergerOperator::SDiv
-                       : BinaryIntergerOperator::UDiv,
+        type->isSigned ? BinaryIntegerOperator::SDiv
+                       : BinaryIntegerOperator::UDiv,
         std::move(type), *leftOperand, *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
@@ -855,8 +873,8 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
     auto type = std::make_unique<TypeModule>(
         TypeModule::lowerType(&node->semantic->adjustedType, false));
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        type->isSigned ? BinaryIntergerOperator::SRem
-                       : BinaryIntergerOperator::URem,
+        type->isSigned ? BinaryIntegerOperator::SRem
+                       : BinaryIntegerOperator::URem,
         std::move(type), *leftOperand, *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
@@ -864,7 +882,7 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
     auto type = std::make_unique<TypeModule>(
         TypeModule::lowerType(&node->semantic->adjustedType, false));
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::And, std::move(type), *leftOperand,
+        BinaryIntegerOperator::And, std::move(type), *leftOperand,
         *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
@@ -872,7 +890,7 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
     auto type = std::make_unique<TypeModule>(
         TypeModule::lowerType(&node->semantic->adjustedType, false));
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Or, std::move(type), *leftOperand,
+        BinaryIntegerOperator::Or, std::move(type), *leftOperand,
         *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
@@ -880,7 +898,7 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
     auto type = std::make_unique<TypeModule>(
         TypeModule::lowerType(&node->semantic->adjustedType, false));
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Xor, std::move(type), *leftOperand,
+        BinaryIntegerOperator::Xor, std::move(type), *leftOperand,
         *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
@@ -888,7 +906,7 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
     auto type = std::make_unique<TypeModule>(
         TypeModule::lowerType(&node->semantic->adjustedType, false));
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Shl, std::move(type), *leftOperand,
+        BinaryIntegerOperator::Shl, std::move(type), *leftOperand,
         *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
@@ -899,8 +917,8 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
         node->leftChildExpr->semantic->adjustedType.kind == TypeKind::I32 ||
                 node->leftChildExpr->semantic->adjustedType.kind ==
                     TypeKind::Isize
-            ? BinaryIntergerOperator::AShr
-            : BinaryIntergerOperator::LShr,
+            ? BinaryIntegerOperator::AShr
+            : BinaryIntegerOperator::LShr,
         std::move(type), *leftOperand, *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
@@ -911,7 +929,7 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
 void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
                                     const Type &compareType) {
   guard.clear();
-  auto returnType = std::make_unique<TypeModule>(llvmTypeKind::I1);
+  auto returnType = std::make_unique<TypeModule>(LLVMTypeKind::I1);
   std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>> paramTypes;
   const auto left = guard.makeSSA(SSAType::Value);
   const auto right = guard.makeSSA(SSAType::Value);
@@ -922,7 +940,7 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
       std::make_unique<TypeModule>(TypeModule::lowerType(&compareType, false)),
       right});
   auto equalFunction = std::make_unique<FunctionModule>(
-      functionState::Defined, typeManglingName + "_equal",
+      FunctionState::Defined, typeManglingName + "_equal",
       std::move(returnType), std::move(paramTypes));
   currentFunction = equalFunction.get();
   auto blockName = guard.generateBasicBlockName();
@@ -953,20 +971,20 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
   case TypeKind::Isize:
   case TypeKind::Usize: {
     auto compareSSA = guard.makeSSA(SSAType::Value);
-    auto type = std::make_unique<TypeModule>(llvmTypeKind::I32);
+    auto type = std::make_unique<TypeModule>(LLVMTypeKind::I32);
     currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
         ICmpOperator::Eq, std::move(type), left, right, compareSSA));
     currentBlock->terminator = std::make_unique<ReturnInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), compareSSA);
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), compareSSA);
     break;
   }
   case TypeKind::Bool: {
     auto compareSSA = guard.makeSSA(SSAType::Value);
-    auto type = std::make_unique<TypeModule>(llvmTypeKind::I8);
+    auto type = std::make_unique<TypeModule>(LLVMTypeKind::I8);
     currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
         ICmpOperator::Eq, std::move(type), left, right, compareSSA));
     currentBlock->terminator = std::make_unique<ReturnInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), compareSSA);
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), compareSSA);
     break;
   }
   case TypeKind::Vec: {
@@ -976,7 +994,7 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
     auto rightLengthSSA = emitVecLength(rightPlace);
     auto sameLengthSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-        ICmpOperator::Eq, std::make_unique<TypeModule>(llvmTypeKind::I32),
+        ICmpOperator::Eq, std::make_unique<TypeModule>(LLVMTypeKind::I32),
         leftLengthSSA, rightLengthSSA, sameLengthSSA));
     auto *lengthCheckBlock = currentBlock;
     auto setupBlockName = guard.generateBasicBlockName();
@@ -988,15 +1006,15 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
         mergeBlockName, std::make_unique<BasicBlock>(mergeBlockName));
     auto *mergeBlock = currentFunction->basicBlocks.at(mergeBlockName).get();
     currentBlock->terminator =
-        std::make_unique<CondInst>(sameLengthSSA, setupBlock, mergeBlock);
+        std::make_unique<CondBrInst>(sameLengthSSA, setupBlock, mergeBlock);
     currentBlock = setupBlock;
     auto leftPtrSSA = emitVecPtr(leftPlace);
     auto rightPtrSSA = emitVecPtr(rightPlace);
     auto indexSSA = guard.makeSSA(SSAType::Addr);
     currentBlock->insts.emplace_back(std::make_unique<AllocaInst>(
-        indexSSA, std::make_unique<TypeModule>(llvmTypeKind::I32)));
+        indexSSA, std::make_unique<TypeModule>(LLVMTypeKind::I32)));
     currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I32), Operand(0), indexSSA));
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), Operand(0), indexSSA));
     auto lengthBlockName = guard.generateBasicBlockName();
     currentFunction->basicBlocks.emplace(
         lengthBlockName, std::make_unique<BasicBlock>(lengthBlockName));
@@ -1005,18 +1023,18 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
     currentBlock = lengthBlock;
     auto indexValueSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I32), indexSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), indexSSA,
         indexValueSSA));
     auto lengthLimitSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-        ICmpOperator::Ult, std::make_unique<TypeModule>(llvmTypeKind::I32),
+        ICmpOperator::Ult, std::make_unique<TypeModule>(LLVMTypeKind::I32),
         indexValueSSA, leftLengthSSA, lengthLimitSSA));
     auto equalBlockName = guard.generateBasicBlockName();
     currentFunction->basicBlocks.emplace(
         equalBlockName, std::make_unique<BasicBlock>(equalBlockName));
     auto *equalBlock = currentFunction->basicBlocks.at(equalBlockName).get();
     currentBlock->terminator =
-        std::make_unique<CondInst>(lengthLimitSSA, equalBlock, mergeBlock);
+        std::make_unique<CondBrInst>(lengthLimitSSA, equalBlock, mergeBlock);
     currentBlock = equalBlock;
     auto leftChildOperand = guard.makeSSA(SSAType::Value);
     auto rightChildOperand = guard.makeSSA(SSAType::Value);
@@ -1051,7 +1069,7 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
                       compareType.elementType.get(), false)),
                   rightChildOperand});
     currentBlock->insts.emplace_back(std::make_unique<CallInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), equalLimitSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), equalLimitSSA,
         SemanticAnalyzer::encodeType(*compareType.elementType) + "_equal",
         std::move(callParams)));
     auto *equalFinalBlock = currentBlock;
@@ -1060,15 +1078,15 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
         bodyBlockName, std::make_unique<BasicBlock>(bodyBlockName));
     auto *bodyBlock = currentFunction->basicBlocks.at(bodyBlockName).get();
     currentBlock->terminator =
-        std::make_unique<CondInst>(equalLimitSSA, bodyBlock, mergeBlock);
+        std::make_unique<CondBrInst>(equalLimitSSA, bodyBlock, mergeBlock);
     currentBlock = bodyBlock;
     auto nextIndexSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Add,
-        std::make_unique<TypeModule>(llvmTypeKind::I32), indexValueSSA,
+        BinaryIntegerOperator::Add,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), indexValueSSA,
         Operand(1), nextIndexSSA));
     currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I32), nextIndexSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), nextIndexSSA,
         indexSSA));
     currentBlock->terminator = std::make_unique<BrInst>(lengthBlock);
     currentBlock = mergeBlock;
@@ -1078,10 +1096,10 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
     previousBlocks.emplace_back(std::pair{Operand(0), equalFinalBlock});
     previousBlocks.emplace_back(std::pair{Operand(1), lengthBlock});
     currentBlock->phis.emplace_back(std::make_unique<PhiInst>(
-        comparisonSSA, std::make_unique<TypeModule>(llvmTypeKind::I1),
+        comparisonSSA, std::make_unique<TypeModule>(LLVMTypeKind::I1),
         std::move(previousBlocks)));
     currentBlock->terminator = std::make_unique<ReturnInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), comparisonSSA);
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), comparisonSSA);
     break;
   }
   case TypeKind::Array: {
@@ -1090,9 +1108,9 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
     auto length = std::get<long long>(compareType.arrayLen.value().value);
     auto indexSSA = guard.makeSSA(SSAType::Addr);
     currentBlock->insts.emplace_back(std::make_unique<AllocaInst>(
-        indexSSA, std::make_unique<TypeModule>(llvmTypeKind::I32)));
+        indexSSA, std::make_unique<TypeModule>(LLVMTypeKind::I32)));
     currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I32), Operand(0), indexSSA));
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), Operand(0), indexSSA));
     auto lengthBlockName = guard.generateBasicBlockName();
     currentFunction->basicBlocks.emplace(
         lengthBlockName, std::make_unique<BasicBlock>(lengthBlockName));
@@ -1102,10 +1120,10 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
     auto lengthLimitSSA = guard.makeSSA(SSAType::Value);
     auto indexValueSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I32), indexSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), indexSSA,
         indexValueSSA));
     currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-        ICmpOperator::Ult, std::make_unique<TypeModule>(llvmTypeKind::I32),
+        ICmpOperator::Ult, std::make_unique<TypeModule>(LLVMTypeKind::I32),
         indexValueSSA, Operand(length), lengthLimitSSA));
     auto equalBlockName = guard.generateBasicBlockName();
     currentFunction->basicBlocks.emplace(
@@ -1116,7 +1134,7 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
         mergeBlockName, std::make_unique<BasicBlock>(mergeBlockName));
     auto *mergeBlock = currentFunction->basicBlocks.at(mergeBlockName).get();
     currentBlock->terminator =
-        std::make_unique<CondInst>(lengthLimitSSA, equalBlock, mergeBlock);
+        std::make_unique<CondBrInst>(lengthLimitSSA, equalBlock, mergeBlock);
     currentBlock = equalBlock;
     auto leftChildOperand = guard.makeSSA(SSAType::Value);
     auto rightChildOperand = guard.makeSSA(SSAType::Value);
@@ -1155,7 +1173,7 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
                       compareType.elementType.get(), false)),
                   rightChildOperand});
     currentBlock->insts.emplace_back(std::make_unique<CallInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), equalLimitSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), equalLimitSSA,
         SemanticAnalyzer::encodeType(*compareType.elementType) + "_equal",
         std::move(callParams)));
     auto bodyBlockName = guard.generateBasicBlockName();
@@ -1164,15 +1182,15 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
     auto *bodyBlock = currentFunction->basicBlocks.at(bodyBlockName).get();
     auto equalFinalBlock = currentBlock;
     currentBlock->terminator =
-        std::make_unique<CondInst>(equalLimitSSA, bodyBlock, mergeBlock);
+        std::make_unique<CondBrInst>(equalLimitSSA, bodyBlock, mergeBlock);
     currentBlock = bodyBlock;
     auto nextIndexSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Add,
-        std::make_unique<TypeModule>(llvmTypeKind::I32), indexValueSSA,
+        BinaryIntegerOperator::Add,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), indexValueSSA,
         Operand(1), nextIndexSSA));
     currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I32), nextIndexSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), nextIndexSSA,
         indexSSA));
     currentBlock->terminator = std::make_unique<BrInst>(lengthBlock);
     currentBlock = mergeBlock;
@@ -1181,10 +1199,10 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
     previousBlocks.emplace_back(std::pair{Operand(0), equalFinalBlock});
     previousBlocks.emplace_back(std::pair{Operand(1), lengthBlock});
     currentBlock->phis.emplace_back(std::make_unique<PhiInst>(
-        comparisonSSA, std::make_unique<TypeModule>(llvmTypeKind::I1),
+        comparisonSSA, std::make_unique<TypeModule>(LLVMTypeKind::I1),
         std::move(previousBlocks)));
     currentBlock->terminator = std::make_unique<ReturnInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), comparisonSSA);
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), comparisonSSA);
     break;
   }
   case TypeKind::Struct: {
@@ -1193,10 +1211,10 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
     if (symbol->layoutFields.empty()) {
       auto comparisonSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-          ICmpOperator::Eq, std::make_unique<TypeModule>(llvmTypeKind::I1),
+          ICmpOperator::Eq, std::make_unique<TypeModule>(LLVMTypeKind::I1),
           Operand(0), Operand(0), comparisonSSA));
       currentBlock->terminator = std::make_unique<ReturnInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I1), comparisonSSA);
+          std::make_unique<TypeModule>(LLVMTypeKind::I1), comparisonSSA);
       break;
     }
     auto mergeBlockName = guard.generateBasicBlockName();
@@ -1209,12 +1227,12 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
       auto rightChildOperand = guard.makeSSA(SSAType::Value);
       auto aggregateType = TypeModule::lowerType(&compareType, false);
       const auto &fieldType = symbol->structFields.at(symbol->layoutFields[i]);
-      currentBlock->insts.emplace_back(std::make_unique<ExtractvalueInst>(
+      currentBlock->insts.emplace_back(std::make_unique<ExtractValueInst>(
           std::make_unique<TypeModule>(
               TypeModule::lowerType(&fieldType, false)),
           leftChildOperand, std::make_unique<TypeModule>(aggregateType), left,
           std::vector<std::size_t>{i}));
-      currentBlock->insts.emplace_back(std::make_unique<ExtractvalueInst>(
+      currentBlock->insts.emplace_back(std::make_unique<ExtractValueInst>(
           std::make_unique<TypeModule>(
               TypeModule::lowerType(&fieldType, false)),
           rightChildOperand, std::make_unique<TypeModule>(aggregateType), right,
@@ -1230,7 +1248,7 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
                         TypeModule::lowerType(&fieldType, false)),
                     rightChildOperand});
       currentBlock->insts.emplace_back(std::make_unique<CallInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I1), equalLimitSSA,
+          std::make_unique<TypeModule>(LLVMTypeKind::I1), equalLimitSSA,
           SemanticAnalyzer::encodeType(fieldType) + "_equal",
           std::move(callParams)));
       if (i + 1 == symbol->layoutFields.size()) {
@@ -1243,17 +1261,17 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
         auto *nextBlock = currentFunction->basicBlocks.at(nextBlockName).get();
         previousBlocks.emplace_back(Operand(0), currentBlock);
         currentBlock->terminator =
-            std::make_unique<CondInst>(equalLimitSSA, nextBlock, mergeBlock);
+            std::make_unique<CondBrInst>(equalLimitSSA, nextBlock, mergeBlock);
         currentBlock = nextBlock;
       }
     }
     currentBlock = mergeBlock;
     auto comparisonSSA = guard.makeSSA(SSAType::Value);
     currentBlock->phis.emplace_back(std::make_unique<PhiInst>(
-        comparisonSSA, std::make_unique<TypeModule>(llvmTypeKind::I1),
+        comparisonSSA, std::make_unique<TypeModule>(LLVMTypeKind::I1),
         std::move(previousBlocks)));
     currentBlock->terminator = std::make_unique<ReturnInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), comparisonSSA);
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), comparisonSSA);
     break;
   }
   case TypeKind::Box:
@@ -1284,11 +1302,11 @@ void IRGenerator::emitEqualFunction(const std::string &typeManglingName,
                       compareType.elementType.get(), false)),
                   rightValue});
     currentBlock->insts.emplace_back(std::make_unique<CallInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), equalLimitSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), equalLimitSSA,
         SemanticAnalyzer::encodeType(*compareType.elementType) + "_equal",
         std::move(callParams)));
     currentBlock->terminator = std::make_unique<ReturnInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), equalLimitSSA);
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), equalLimitSSA);
     break;
   }
   default:
@@ -1333,8 +1351,8 @@ std::any IRGenerator::visitComparisonExpr(ComparisonExprNode *node) {
   auto emitComparison = [&](ICmpOperator signedOp, ICmpOperator unsignedOp) {
     const auto &operandType = node->leftChildExpr->semantic->adjustedType;
     auto type = std::make_unique<TypeModule>(helper::isBooleanType(operandType)
-                                                 ? llvmTypeKind::I8
-                                                 : llvmTypeKind::I32);
+                                                 ? LLVMTypeKind::I8
+                                                 : LLVMTypeKind::I32);
     currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
         helper::isSignedType(operandType) ? signedOp : unsignedOp,
         std::move(type), *leftOperand, *rightOperand, valueSSA));
@@ -1358,7 +1376,7 @@ std::any IRGenerator::visitComparisonExpr(ComparisonExprNode *node) {
                       TypeModule::lowerType(&compareType, false)),
                   *rightOperand});
     currentBlock->insts.emplace_back(std::make_unique<CallInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), valueSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), valueSSA,
         mangling + "_equal", std::move(callParams)));
     break;
   }
@@ -1381,11 +1399,11 @@ std::any IRGenerator::visitComparisonExpr(ComparisonExprNode *node) {
                       TypeModule::lowerType(&compareType, false)),
                   *rightOperand});
     currentBlock->insts.emplace_back(std::make_unique<CallInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I1), equalSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), equalSSA,
         mangling + "_equal", std::move(callParams)));
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Xor,
-        std::make_unique<TypeModule>(llvmTypeKind::I1), equalSSA, Operand(1),
+        BinaryIntegerOperator::Xor,
+        std::make_unique<TypeModule>(LLVMTypeKind::I1), equalSSA, Operand(1),
         valueSSA));
     break;
   }
@@ -1402,8 +1420,8 @@ std::any IRGenerator::visitComparisonExpr(ComparisonExprNode *node) {
     emitComparison(ICmpOperator::Sle, ICmpOperator::Ule);
     break;
   }
-  auto fromType = std::make_unique<TypeModule>(llvmTypeKind::I1);
-  auto toType = std::make_unique<TypeModule>(llvmTypeKind::I8);
+  auto fromType = std::make_unique<TypeModule>(LLVMTypeKind::I1);
+  auto toType = std::make_unique<TypeModule>(LLVMTypeKind::I8);
   auto storeSSA = guard.makeSSA(SSAType::Value);
   currentBlock->insts.emplace_back(std::make_unique<CastInst>(
       CastOperator::ZExt, std::move(fromType), std::move(toType),
@@ -1416,8 +1434,8 @@ std::any IRGenerator::visitLogicExpr(LogicExprNode *node) {
   if (!leftOperand) {
     return std::optional<Operand>{};
   }
-  auto originTrueType = std::make_unique<TypeModule>(llvmTypeKind::I8);
-  auto targetTrueType = std::make_unique<TypeModule>(llvmTypeKind::I1);
+  auto originTrueType = std::make_unique<TypeModule>(LLVMTypeKind::I8);
+  auto targetTrueType = std::make_unique<TypeModule>(LLVMTypeKind::I1);
   auto originCond = guard.makeSSA(SSAType::Value);
   currentBlock->insts.emplace_back(std::make_unique<CastInst>(
       CastOperator::Trunc, std::move(originTrueType), std::move(targetTrueType),
@@ -1434,10 +1452,10 @@ std::any IRGenerator::visitLogicExpr(LogicExprNode *node) {
   auto *rightBlock = currentFunction->basicBlocks.at(rightBlockName).get();
   if (node->op == LogicOperator::LogicAnd) {
     currentBlock->terminator =
-        std::make_unique<CondInst>(originCond, rightBlock, mergeBlock);
+        std::make_unique<CondBrInst>(originCond, rightBlock, mergeBlock);
   } else {
     currentBlock->terminator =
-        std::make_unique<CondInst>(originCond, mergeBlock, rightBlock);
+        std::make_unique<CondBrInst>(originCond, mergeBlock, rightBlock);
   }
 
   currentBlock = rightBlock;
@@ -1448,7 +1466,7 @@ std::any IRGenerator::visitLogicExpr(LogicExprNode *node) {
   auto rightMergeBlock = currentBlock;
   currentBlock = mergeBlock;
   auto mergeSSA = guard.makeSSA(SSAType::Value);
-  auto _ = std::make_unique<TypeModule>(llvmTypeKind::I8);
+  auto _ = std::make_unique<TypeModule>(LLVMTypeKind::I8);
   if (rightOperand) {
     currentBlock->phis.emplace_back(
         std::make_unique<PhiInst>(mergeSSA, std::move(_),
@@ -1474,8 +1492,8 @@ std::any IRGenerator::visitCastExpr(CastExprNode *node) {
           node->castValue->semantic->adjustedType)) {
     return operand;
   }
-  auto fromType = std::make_unique<TypeModule>(llvmTypeKind::I8);
-  auto toType = std::make_unique<TypeModule>(llvmTypeKind::I32);
+  auto fromType = std::make_unique<TypeModule>(LLVMTypeKind::I8);
+  auto toType = std::make_unique<TypeModule>(LLVMTypeKind::I32);
   auto valueSSA = guard.makeSSA(SSAType::Value);
   currentBlock->insts.emplace_back(
       std::make_unique<CastInst>(CastOperator::ZExt, std::move(fromType),
@@ -1501,7 +1519,7 @@ std::any IRGenerator::visitAssignmentExpr(AssignmentExprNode *node) {
     return std::optional<Operand>{};
   }
   auto *leftType = &node->leftChildExpr->semantic->adjustedType;
-  auto emitCompoundAssignment = [&](BinaryIntergerOperator op,
+  auto emitCompoundAssignment = [&](BinaryIntegerOperator op,
                                     std::unique_ptr<TypeModule> &&binaryType,
                                     bool maskShiftCount) {
     auto intermediateSSA = guard.makeSSA(SSAType::Value);
@@ -1513,8 +1531,8 @@ std::any IRGenerator::visitAssignmentExpr(AssignmentExprNode *node) {
     if (maskShiftCount) {
       auto countSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-          BinaryIntergerOperator::And,
-          std::make_unique<TypeModule>(llvmTypeKind::I32), *rightOperand,
+          BinaryIntegerOperator::And,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), *rightOperand,
           Operand(Operand::Immediate(31ll)), countSSA));
       rightOperand = Operand(countSSA);
     }
@@ -1539,70 +1557,70 @@ std::any IRGenerator::visitAssignmentExpr(AssignmentExprNode *node) {
     break;
   }
   case AssignmentOperator::additionAssignment: {
-    emitCompoundAssignment(BinaryIntergerOperator::Add,
-                           std::make_unique<TypeModule>(llvmTypeKind::I32),
+    emitCompoundAssignment(BinaryIntegerOperator::Add,
+                           std::make_unique<TypeModule>(LLVMTypeKind::I32),
                            false);
     break;
   }
   case AssignmentOperator::subtractionAssignment: {
-    emitCompoundAssignment(BinaryIntergerOperator::Sub,
-                           std::make_unique<TypeModule>(llvmTypeKind::I32),
+    emitCompoundAssignment(BinaryIntegerOperator::Sub,
+                           std::make_unique<TypeModule>(LLVMTypeKind::I32),
                            false);
     break;
   }
   case AssignmentOperator::multiplicationAssignment: {
-    emitCompoundAssignment(BinaryIntergerOperator::Mul,
-                           std::make_unique<TypeModule>(llvmTypeKind::I32),
+    emitCompoundAssignment(BinaryIntegerOperator::Mul,
+                           std::make_unique<TypeModule>(LLVMTypeKind::I32),
                            false);
     break;
   }
   case AssignmentOperator::divisionAssignment: {
     auto type =
         std::make_unique<TypeModule>(TypeModule::lowerType(leftType, false));
-    auto op = type->isSigned ? BinaryIntergerOperator::SDiv
-                             : BinaryIntergerOperator::UDiv;
+    auto op = type->isSigned ? BinaryIntegerOperator::SDiv
+                             : BinaryIntegerOperator::UDiv;
     emitCompoundAssignment(op, std::move(type), false);
     break;
   }
   case AssignmentOperator::moduloAssignment: {
     auto type =
         std::make_unique<TypeModule>(TypeModule::lowerType(leftType, false));
-    auto op = type->isSigned ? BinaryIntergerOperator::SRem
-                             : BinaryIntergerOperator::URem;
+    auto op = type->isSigned ? BinaryIntegerOperator::SRem
+                             : BinaryIntegerOperator::URem;
     emitCompoundAssignment(op, std::move(type), false);
     break;
   }
   case AssignmentOperator::ANDAssignment: {
     emitCompoundAssignment(
-        BinaryIntergerOperator::And,
+        BinaryIntegerOperator::And,
         std::make_unique<TypeModule>(TypeModule::lowerType(leftType, false)),
         false);
     break;
   }
   case AssignmentOperator::ORAssignment: {
     emitCompoundAssignment(
-        BinaryIntergerOperator::Or,
+        BinaryIntegerOperator::Or,
         std::make_unique<TypeModule>(TypeModule::lowerType(leftType, false)),
         false);
     break;
   }
   case AssignmentOperator::XORAssignment: {
     emitCompoundAssignment(
-        BinaryIntergerOperator::Xor,
+        BinaryIntegerOperator::Xor,
         std::make_unique<TypeModule>(TypeModule::lowerType(leftType, false)),
         false);
     break;
   }
   case AssignmentOperator::leftShiftAssignment: {
     emitCompoundAssignment(
-        BinaryIntergerOperator::Shl,
+        BinaryIntegerOperator::Shl,
         std::make_unique<TypeModule>(TypeModule::lowerType(leftType, false)),
         true);
     break;
   }
   case AssignmentOperator::rightShiftAssignment: {
-    auto op = helper::isSignedType(*leftType) ? BinaryIntergerOperator::AShr
-                                              : BinaryIntergerOperator::LShr;
+    auto op = helper::isSignedType(*leftType) ? BinaryIntegerOperator::AShr
+                                              : BinaryIntegerOperator::LShr;
     emitCompoundAssignment(
         op,
         std::make_unique<TypeModule>(TypeModule::lowerType(leftType, false)),
@@ -1638,7 +1656,7 @@ std::any IRGenerator::visitArrayExpr(ArrayExprNode *node) {
           TypeModule::lowerType(&node->semantic->originalType, false));
       auto elementType = std::make_unique<TypeModule>(
           TypeModule::lowerType(&entry->semantic->adjustedType, false));
-      currentBlock->insts.emplace_back(std::make_unique<InsertvalueInst>(
+      currentBlock->insts.emplace_back(std::make_unique<InsertValueInst>(
           resultSSA, std::move(resultType), lastArraySSA,
           std::move(elementType), *entryOperand,
           std::vector<std::size_t>{index}));
@@ -1666,9 +1684,9 @@ std::any IRGenerator::visitArrayExpr(ArrayExprNode *node) {
         arraySSA, std::make_unique<TypeModule>(arrayType)));
     auto indexSSA = guard.makeSSA(SSAType::Addr);
     currentBlock->insts.emplace_back(std::make_unique<AllocaInst>(
-        indexSSA, std::make_unique<TypeModule>(llvmTypeKind::I32)));
+        indexSSA, std::make_unique<TypeModule>(LLVMTypeKind::I32)));
     currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I32), Operand(0), indexSSA));
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), Operand(0), indexSSA));
 
     auto condBlockName = guard.generateBasicBlockName();
     currentFunction->basicBlocks.emplace(
@@ -1686,14 +1704,14 @@ std::any IRGenerator::visitArrayExpr(ArrayExprNode *node) {
     currentBlock = condBlock;
     auto indexValueSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I32), indexSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), indexSSA,
         indexValueSSA));
     auto comparisonSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-        ICmpOperator::Ult, std::make_unique<TypeModule>(llvmTypeKind::I32),
+        ICmpOperator::Ult, std::make_unique<TypeModule>(LLVMTypeKind::I32),
         indexValueSSA, Operand(constSemantic->value), comparisonSSA));
     currentBlock->terminator =
-        std::make_unique<CondInst>(comparisonSSA, bodyBlock, exitBlock);
+        std::make_unique<CondBrInst>(comparisonSSA, bodyBlock, exitBlock);
 
     currentBlock = bodyBlock;
     auto elementSSA = guard.makeSSA(SSAType::Addr);
@@ -1705,11 +1723,11 @@ std::any IRGenerator::visitArrayExpr(ArrayExprNode *node) {
         elementSSA));
     auto nextIndexSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntergerOperator::Add,
-        std::make_unique<TypeModule>(llvmTypeKind::I32), indexValueSSA,
+        BinaryIntegerOperator::Add,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), indexValueSSA,
         Operand(1), nextIndexSSA));
     currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::I32), nextIndexSSA,
+        std::make_unique<TypeModule>(LLVMTypeKind::I32), nextIndexSSA,
         indexSSA));
     currentBlock->terminator = std::make_unique<BrInst>(condBlock);
 
@@ -1741,14 +1759,14 @@ std::any IRGenerator::visitIndexExpr(IndexExprNode *node) {
     return std::optional<Operand>{resultSSA};
   } else {
     auto ptrSSA = guard.makeSSA(SSAType::Addr);
-    auto vecModule = std::make_unique<TypeModule>(llvmTypeKind::Struct);
+    auto vecModule = std::make_unique<TypeModule>(LLVMTypeKind::Struct);
     vecModule->structName = "builtin_Vec";
     currentBlock->insts.emplace_back(std::make_unique<GEPInst>(
         ptrSSA, std::move(vecModule), *baseSSA,
         std::vector<Operand>{Operand(0), Operand(0)}));
     auto dataPtrSSA = guard.makeSSA(SSAType::Addr);
     currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-        std::make_unique<TypeModule>(llvmTypeKind::Ptr), ptrSSA, dataPtrSSA));
+        std::make_unique<TypeModule>(LLVMTypeKind::Ptr), ptrSSA, dataPtrSSA));
     auto resultSSA = guard.makeSSA(SSAType::Addr);
     auto innerType = std::make_unique<TypeModule>(TypeModule::lowerType(
         node->arrayExpr->semantic->adjustedType.elementType.get(), false));
@@ -1774,7 +1792,7 @@ std::any IRGenerator::visitStructExpr(StructExprNode *node) {
         TypeModule::lowerType(&node->semantic->originalType, false));
     auto elementType = std::make_unique<TypeModule>(
         TypeModule::lowerType(&field.fieldExpr->semantic->adjustedType, false));
-    currentBlock->insts.emplace_back(std::make_unique<InsertvalueInst>(
+    currentBlock->insts.emplace_back(std::make_unique<InsertValueInst>(
         resultSSA, std::move(resultType), lastStructSSA, std::move(elementType),
         *fieldOperand,
         std::vector<std::size_t>{symbol->fieldIndices.at(field.identifier)}));
@@ -1799,7 +1817,7 @@ std::any IRGenerator::visitCallExpr(CallExprNode *node) {
                             &paramNode->semantic->adjustedType, false)),
                         *paramOperand);
   }
-  if (resultType->kind != llvmTypeKind::Void) {
+  if (resultType->kind != LLVMTypeKind::Void) {
     auto resultSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<CallInst>(
         std::move(resultType), resultSSA, funcName, std::move(params)));
@@ -1834,7 +1852,7 @@ std::any IRGenerator::visitMethodCallExpr(MethodCallExprNode *node) {
                             &paramNode->semantic->adjustedType, false)),
                         *paramOperand);
   }
-  if (resultType->kind != llvmTypeKind::Void) {
+  if (resultType->kind != LLVMTypeKind::Void) {
     auto resultSSA = guard.makeSSA(SSAType::Value);
     currentBlock->insts.emplace_back(std::make_unique<CallInst>(
         std::move(resultType), resultSSA, funcName, std::move(params)));
@@ -1854,7 +1872,7 @@ std::any IRGenerator::visitReturnExpr(ReturnExprNode *node) {
     }
     auto returnType = std::make_unique<TypeModule>(TypeModule::lowerType(
         &node->returnValue.value()->semantic->adjustedType, true));
-    if (returnType->kind == llvmTypeKind::Void) {
+    if (returnType->kind == LLVMTypeKind::Void) {
       currentBlock->terminator =
           std::make_unique<ReturnInst>(std::move(returnType));
     } else {
@@ -1862,7 +1880,7 @@ std::any IRGenerator::visitReturnExpr(ReturnExprNode *node) {
           std::make_unique<ReturnInst>(std::move(returnType), *returnValue);
     }
   } else {
-    auto returnType = std::make_unique<TypeModule>(llvmTypeKind::Void);
+    auto returnType = std::make_unique<TypeModule>(LLVMTypeKind::Void);
     currentBlock->terminator =
         std::make_unique<ReturnInst>(std::move(returnType));
   }
@@ -1931,7 +1949,7 @@ bool IRGenerator::generateIfExpr(
   currentFunction->basicBlocks.emplace(
       ifBlockName, std::make_unique<BasicBlock>(ifBlockName));
   auto condValue = guard.makeSSA(SSAType::Value);
-  auto booleanType = std::make_unique<TypeModule>(llvmTypeKind::I8);
+  auto booleanType = std::make_unique<TypeModule>(LLVMTypeKind::I8);
   currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
       ICmpOperator::Ne, std::move(booleanType), condOperand,
       Operand::Immediate(0ll), condValue));
@@ -1939,7 +1957,7 @@ bool IRGenerator::generateIfExpr(
     auto elseBlockName = guard.generateBasicBlockName();
     currentFunction->basicBlocks.emplace(
         elseBlockName, std::make_unique<BasicBlock>(elseBlockName));
-    currentBlock->terminator = std::make_unique<CondInst>(
+    currentBlock->terminator = std::make_unique<CondBrInst>(
         condValue, currentFunction->basicBlocks.at(ifBlockName).get(),
         currentFunction->basicBlocks.at(elseBlockName).get());
     currentBlock = currentFunction->basicBlocks.at(ifBlockName).get();
@@ -1969,7 +1987,7 @@ bool IRGenerator::generateIfExpr(
     currentFunction->basicBlocks.emplace(
         intermediateBlockName,
         std::make_unique<BasicBlock>(intermediateBlockName));
-    currentBlock->terminator = std::make_unique<CondInst>(
+    currentBlock->terminator = std::make_unique<CondBrInst>(
         condValue, currentFunction->basicBlocks.at(ifBlockName).get(),
         currentFunction->basicBlocks.at(intermediateBlockName).get());
     currentBlock = currentFunction->basicBlocks.at(ifBlockName).get();
@@ -1996,7 +2014,7 @@ bool IRGenerator::generateIfExpr(
       }
     }
   } else {
-    currentBlock->terminator = std::make_unique<CondInst>(
+    currentBlock->terminator = std::make_unique<CondBrInst>(
         condValue, currentFunction->basicBlocks.at(ifBlockName).get(),
         mergeBlock);
     currentBlock = currentFunction->basicBlocks.at(ifBlockName).get();
@@ -2095,19 +2113,19 @@ std::any IRGenerator::visitInfiniteLoopExpr(InfiniteLoopExprNode *node) {
 
 TypeLayout IRModules::layout(const TypeModule &type) {
   switch (type.kind) {
-  case llvmTypeKind::I32:
+  case LLVMTypeKind::I32:
     return TypeLayout{4, 4};
-  case llvmTypeKind::I8:
+  case LLVMTypeKind::I8:
     return TypeLayout{1, 1};
-  case llvmTypeKind::Ptr:
+  case LLVMTypeKind::Ptr:
     return TypeLayout{4, 4};
-  case llvmTypeKind::Array: {
+  case LLVMTypeKind::Array: {
     auto innerLayout = layout(*type.innerType);
     std::size_t size = innerLayout.size * type.length.value();
     std::size_t alignment = innerLayout.alignment;
     return TypeLayout{size, alignment};
   }
-  case llvmTypeKind::Struct: {
+  case LLVMTypeKind::Struct: {
     auto *module = structModuleMap.at(type.structName.value());
     std::size_t size = 0;
     std::size_t alignment = 1;
@@ -2133,17 +2151,17 @@ Operand::SSA IRGenerator::emitAlloc(const Operand &size,
                                     const Operand &alignment) {
   auto addrSSA = guard.makeSSA(SSAType::Addr);
   std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> params;
-  params.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32), size);
-  params.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::I32),
+  params.emplace_back(std::make_unique<TypeModule>(LLVMTypeKind::I32), size);
+  params.emplace_back(std::make_unique<TypeModule>(LLVMTypeKind::I32),
                       alignment);
   currentBlock->insts.emplace_back(std::make_unique<CallInst>(
-      std::make_unique<TypeModule>(llvmTypeKind::Ptr), addrSSA, "__rx_alloc",
+      std::make_unique<TypeModule>(LLVMTypeKind::Ptr), addrSSA, "__rx_alloc",
       std::move(params)));
   return addrSSA;
 }
 
 Operand::SSA IRGenerator::emitVecPtr(const Operand::SSA &self) {
-  auto vecType = std::make_unique<TypeModule>(llvmTypeKind::Struct);
+  auto vecType = std::make_unique<TypeModule>(LLVMTypeKind::Struct);
   vecType->structName = "builtin_Vec";
   auto addrSSA = guard.makeSSA(SSAType::Addr);
   currentBlock->insts.emplace_back(
@@ -2151,12 +2169,12 @@ Operand::SSA IRGenerator::emitVecPtr(const Operand::SSA &self) {
                                 std::vector<Operand>{Operand(0), Operand(0)}));
   auto valueSSA = guard.makeSSA(SSAType::Value);
   currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-      std::make_unique<TypeModule>(llvmTypeKind::Ptr), addrSSA, valueSSA));
+      std::make_unique<TypeModule>(LLVMTypeKind::Ptr), addrSSA, valueSSA));
   return valueSSA;
 }
 
 Operand::SSA IRGenerator::emitVecLength(const Operand::SSA &self) {
-  auto vecType = std::make_unique<TypeModule>(llvmTypeKind::Struct);
+  auto vecType = std::make_unique<TypeModule>(LLVMTypeKind::Struct);
   vecType->structName = "builtin_Vec";
   auto addrSSA = guard.makeSSA(SSAType::Addr);
   currentBlock->insts.emplace_back(
@@ -2164,12 +2182,12 @@ Operand::SSA IRGenerator::emitVecLength(const Operand::SSA &self) {
                                 std::vector<Operand>{Operand(0), Operand(1)}));
   auto valueSSA = guard.makeSSA(SSAType::Value);
   currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-      std::make_unique<TypeModule>(llvmTypeKind::I32), addrSSA, valueSSA));
+      std::make_unique<TypeModule>(LLVMTypeKind::I32), addrSSA, valueSSA));
   return valueSSA;
 }
 
 Operand::SSA IRGenerator::emitVecCapacity(const Operand::SSA &self) {
-  auto vecType = std::make_unique<TypeModule>(llvmTypeKind::Struct);
+  auto vecType = std::make_unique<TypeModule>(LLVMTypeKind::Struct);
   vecType->structName = "builtin_Vec";
   auto addrSSA = guard.makeSSA(SSAType::Addr);
   currentBlock->insts.emplace_back(
@@ -2177,7 +2195,7 @@ Operand::SSA IRGenerator::emitVecCapacity(const Operand::SSA &self) {
                                 std::vector<Operand>{Operand(0), Operand(2)}));
   auto valueSSA = guard.makeSSA(SSAType::Value);
   currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-      std::make_unique<TypeModule>(llvmTypeKind::I32), addrSSA, valueSSA));
+      std::make_unique<TypeModule>(LLVMTypeKind::I32), addrSSA, valueSSA));
   return valueSSA;
 }
 
@@ -2201,14 +2219,14 @@ std::any IRGenerator::visitPredicateLoopExpr(PredicateLoopExprNode *node) {
   currentFunction->basicBlocks.emplace(
       exitBlockName, std::make_unique<BasicBlock>(exitBlockName));
   auto *exitBlock = currentFunction->basicBlocks.at(exitBlockName).get();
-  auto fromType = std::make_unique<TypeModule>(llvmTypeKind::I8);
-  auto toType = std::make_unique<TypeModule>(llvmTypeKind::I1);
+  auto fromType = std::make_unique<TypeModule>(LLVMTypeKind::I8);
+  auto toType = std::make_unique<TypeModule>(LLVMTypeKind::I1);
   auto condValue = guard.makeSSA(SSAType::Value);
   currentBlock->insts.emplace_back(
       std::make_unique<CastInst>(CastOperator::Trunc, std::move(fromType),
                                  std::move(toType), *condOperand, condValue));
   currentBlock->terminator =
-      std::make_unique<CondInst>(condValue, whileBodyBlock, exitBlock);
+      std::make_unique<CondBrInst>(condValue, whileBodyBlock, exitBlock);
   loopContext.emplace_back(LoopContextRecord{condBlock, exitBlock});
   currentBlock = whileBodyBlock;
   auto bodyValue = emitValue(node->body.get());
@@ -2244,7 +2262,7 @@ void IRGenerator::generateBuiltinFunctions() {
             modules->analyzer->builtinFunctions.at(calleeName).get());
         auto valueSSA = guard.makeSSA(SSAType::Value);
         std::vector<std::pair<std::unique_ptr<TypeModule>, Operand>> params;
-        params.emplace_back(std::make_unique<TypeModule>(llvmTypeKind::Ptr),
+        params.emplace_back(std::make_unique<TypeModule>(LLVMTypeKind::Ptr),
                             address);
         currentBlock->insts.emplace_back(std::make_unique<CallInst>(
             std::make_unique<TypeModule>(*callee->returnType), valueSSA,
@@ -2259,29 +2277,29 @@ void IRGenerator::generateBuiltinFunctions() {
         auto resultSSA = guard.makeSSA(SSAType::Value);
         const auto &ptrSSA = module->paramTypes.front().second;
         currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::I32), ptrSSA,
+            std::make_unique<TypeModule>(LLVMTypeKind::I32), ptrSSA,
             resultSSA));
         currentBlock->terminator = std::make_unique<ReturnInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::I32), resultSSA);
+            std::make_unique<TypeModule>(LLVMTypeKind::I32), resultSSA);
         break;
       }
       case TypeKind::Bool: {
         auto resultSSA = guard.makeSSA(SSAType::Value);
         const auto &ptrSSA = module->paramTypes.front().second;
         currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::I8), ptrSSA, resultSSA));
+            std::make_unique<TypeModule>(LLVMTypeKind::I8), ptrSSA, resultSSA));
         currentBlock->terminator = std::make_unique<ReturnInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::I8), resultSSA);
+            std::make_unique<TypeModule>(LLVMTypeKind::I8), resultSSA);
         break;
       }
       case TypeKind::ImmutReference: {
         auto resultSSA = guard.makeSSA(SSAType::Value);
         const auto &ptrSSA = module->paramTypes.front().second;
         currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::Ptr), ptrSSA,
+            std::make_unique<TypeModule>(LLVMTypeKind::Ptr), ptrSSA,
             resultSSA));
         currentBlock->terminator = std::make_unique<ReturnInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::Ptr), resultSSA);
+            std::make_unique<TypeModule>(LLVMTypeKind::Ptr), resultSSA);
         break;
       }
       case TypeKind::Array: {
@@ -2304,7 +2322,7 @@ void IRGenerator::generateBuiltinFunctions() {
                 TypeModule::lowerType(&cloneType, false));
             auto elementType = std::make_unique<TypeModule>(
                 TypeModule::lowerType(cloneType.elementType.get(), false));
-            currentBlock->insts.emplace_back(std::make_unique<InsertvalueInst>(
+            currentBlock->insts.emplace_back(std::make_unique<InsertValueInst>(
                 newArraySSA, std::move(arrayType), lastArraySSA,
                 std::move(elementType), valueSSA, std::vector<std::size_t>{i}));
             lastArraySSA = newArraySSA;
@@ -2328,7 +2346,7 @@ void IRGenerator::generateBuiltinFunctions() {
               selfSSA, std::vector<Operand>{Operand(0), Operand(i)}));
           auto valueSSA = emitClone(fieldType, addrSSA);
           auto newStructSSA = guard.makeSSA(SSAType::Value);
-          currentBlock->insts.emplace_back(std::make_unique<InsertvalueInst>(
+          currentBlock->insts.emplace_back(std::make_unique<InsertValueInst>(
               newStructSSA, std::make_unique<TypeModule>(*module->returnType),
               lastStructSSA,
               std::make_unique<TypeModule>(
@@ -2344,7 +2362,7 @@ void IRGenerator::generateBuiltinFunctions() {
         const auto &elementType = *cloneType.elementType;
         auto sourceSSA = guard.makeSSA(SSAType::Addr);
         currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::Ptr),
+            std::make_unique<TypeModule>(LLVMTypeKind::Ptr),
             module->paramTypes.front().second, sourceSSA));
         auto typeLayout =
             modules->layout(TypeModule::lowerType(&elementType, false));
@@ -2368,15 +2386,15 @@ void IRGenerator::generateBuiltinFunctions() {
         auto capacitySSA = emitVecCapacity(module->paramTypes.front().second);
         auto totSizeSSA = guard.makeSSA(SSAType::Value);
         currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-            BinaryIntergerOperator::Mul,
-            std::make_unique<TypeModule>(llvmTypeKind::I32), capacitySSA,
+            BinaryIntegerOperator::Mul,
+            std::make_unique<TypeModule>(LLVMTypeKind::I32), capacitySSA,
             Operand(typeLayout.size), totSizeSSA));
         auto ptrSSA = emitAlloc(totSizeSSA, Operand(typeLayout.alignment));
         auto indexSSA = guard.makeSSA(SSAType::Value);
         currentBlock->insts.emplace_back(std::make_unique<AllocaInst>(
-            indexSSA, std::make_unique<TypeModule>(llvmTypeKind::I32)));
+            indexSSA, std::make_unique<TypeModule>(LLVMTypeKind::I32)));
         currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::I32), Operand(0),
+            std::make_unique<TypeModule>(LLVMTypeKind::I32), Operand(0),
             indexSSA));
         auto condBlockName = guard.generateBasicBlockName();
         currentFunction->basicBlocks.emplace(
@@ -2387,10 +2405,10 @@ void IRGenerator::generateBuiltinFunctions() {
         auto comparisonSSA = guard.makeSSA(SSAType::Value);
         auto indexValueSSA = guard.makeSSA(SSAType::Value);
         currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::I32), indexSSA,
+            std::make_unique<TypeModule>(LLVMTypeKind::I32), indexSSA,
             indexValueSSA));
         currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-            ICmpOperator::Ult, std::make_unique<TypeModule>(llvmTypeKind::I32),
+            ICmpOperator::Ult, std::make_unique<TypeModule>(LLVMTypeKind::I32),
             indexValueSSA, lengthSSA, comparisonSSA));
         auto bodyBlockName = guard.generateBasicBlockName();
         currentFunction->basicBlocks.emplace(
@@ -2401,7 +2419,7 @@ void IRGenerator::generateBuiltinFunctions() {
             exitBlockName, std::make_unique<BasicBlock>(exitBlockName));
         auto *exitBlock = currentFunction->basicBlocks.at(exitBlockName).get();
         currentBlock->terminator =
-            std::make_unique<CondInst>(comparisonSSA, bodyBlock, exitBlock);
+            std::make_unique<CondBrInst>(comparisonSSA, bodyBlock, exitBlock);
         currentBlock = bodyBlock;
         auto originalAddr = guard.makeSSA(SSAType::Addr);
         {
@@ -2426,22 +2444,22 @@ void IRGenerator::generateBuiltinFunctions() {
             std::make_unique<StoreInst>(std::move(_), valueSSA, newAddr));
         auto nextIndexSSA = guard.makeSSA(SSAType::Value);
         currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-            BinaryIntergerOperator::Add,
-            std::make_unique<TypeModule>(llvmTypeKind::I32), indexValueSSA,
+            BinaryIntegerOperator::Add,
+            std::make_unique<TypeModule>(LLVMTypeKind::I32), indexValueSSA,
             Operand(1), nextIndexSSA));
         currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::I32), nextIndexSSA,
+            std::make_unique<TypeModule>(LLVMTypeKind::I32), nextIndexSSA,
             indexSSA));
         currentBlock->terminator = std::make_unique<BrInst>(condBlock);
         currentBlock = exitBlock;
         Operand::SSA lastVecSSA("poison");
-        std::vector<std::pair<llvmTypeKind, Operand>> fields{
-            {llvmTypeKind::Ptr, ptrSSA},
-            {llvmTypeKind::I32, lengthSSA},
-            {llvmTypeKind::I32, capacitySSA}};
+        std::vector<std::pair<LLVMTypeKind, Operand>> fields{
+            {LLVMTypeKind::Ptr, ptrSSA},
+            {LLVMTypeKind::I32, lengthSSA},
+            {LLVMTypeKind::I32, capacitySSA}};
         for (std::size_t i = 0; i < fields.size(); ++i) {
           auto newVecSSA = guard.makeSSA(SSAType::Value);
-          currentBlock->insts.emplace_back(std::make_unique<InsertvalueInst>(
+          currentBlock->insts.emplace_back(std::make_unique<InsertValueInst>(
               newVecSSA, std::make_unique<TypeModule>(*module->returnType),
               lastVecSSA, std::make_unique<TypeModule>(fields[i].first),
               fields[i].second, std::vector<std::size_t>{i}));
@@ -2482,18 +2500,18 @@ void IRGenerator::generateBuiltinFunctions() {
                 TypeModule::lowerType(&elementType, false)),
             module->paramTypes.front().second, addrSSA));
         currentBlock->terminator = std::make_unique<ReturnInst>(
-            std::make_unique<TypeModule>(llvmTypeKind::Ptr), addrSSA);
+            std::make_unique<TypeModule>(LLVMTypeKind::Ptr), addrSSA);
       } else {
-        auto vecModule = TypeModule(llvmTypeKind::Struct);
+        auto vecModule = TypeModule(LLVMTypeKind::Struct);
         vecModule.structName = "builtin_Vec";
         Operand::SSA lastVecSSA("poison");
-        std::vector<std::pair<llvmTypeKind, Operand>> fields{
-            {llvmTypeKind::Ptr, Operand::Null{}},
-            {llvmTypeKind::I32, Operand(0)},
-            {llvmTypeKind::I32, Operand(0)}};
+        std::vector<std::pair<LLVMTypeKind, Operand>> fields{
+            {LLVMTypeKind::Ptr, Operand::Null{}},
+            {LLVMTypeKind::I32, Operand(0)},
+            {LLVMTypeKind::I32, Operand(0)}};
         for (std::size_t i = 0; i < fields.size(); ++i) {
           auto newVecSSA = guard.makeSSA(SSAType::Value);
-          currentBlock->insts.emplace_back(std::make_unique<InsertvalueInst>(
+          currentBlock->insts.emplace_back(std::make_unique<InsertValueInst>(
               newVecSSA, std::make_unique<TypeModule>(vecModule), lastVecSSA,
               std::make_unique<TypeModule>(fields[i].first), fields[i].second,
               std::vector<std::size_t>{i}));
@@ -2508,12 +2526,12 @@ void IRGenerator::generateBuiltinFunctions() {
       auto lengthSSA = emitVecLength(module->paramTypes.front().second);
       auto comparisonSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-          ICmpOperator::Eq, std::make_unique<TypeModule>(llvmTypeKind::I32),
+          ICmpOperator::Eq, std::make_unique<TypeModule>(LLVMTypeKind::I32),
           lengthSSA, Operand(0), comparisonSSA));
       auto resultSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<CastInst>(
-          CastOperator::ZExt, std::make_unique<TypeModule>(llvmTypeKind::I1),
-          std::make_unique<TypeModule>(llvmTypeKind::I8), comparisonSSA,
+          CastOperator::ZExt, std::make_unique<TypeModule>(LLVMTypeKind::I1),
+          std::make_unique<TypeModule>(LLVMTypeKind::I8), comparisonSSA,
           resultSSA));
       currentBlock->terminator = std::make_unique<ReturnInst>(
           std::make_unique<TypeModule>(*module->returnType), resultSSA);
@@ -2530,7 +2548,7 @@ void IRGenerator::generateBuiltinFunctions() {
       auto capacitySSA = emitVecCapacity(selfSSA);
       auto comparisonSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-          ICmpOperator::Eq, std::make_unique<TypeModule>(llvmTypeKind::I32),
+          ICmpOperator::Eq, std::make_unique<TypeModule>(LLVMTypeKind::I32),
           lengthSSA, capacitySSA, comparisonSSA));
       auto growBlockName = guard.generateBasicBlockName();
       currentFunction->basicBlocks.emplace(
@@ -2542,29 +2560,29 @@ void IRGenerator::generateBuiltinFunctions() {
       auto *appendBlock =
           currentFunction->basicBlocks.at(appendBlockName).get();
       currentBlock->terminator =
-          std::make_unique<CondInst>(comparisonSSA, growBlock, appendBlock);
+          std::make_unique<CondBrInst>(comparisonSSA, growBlock, appendBlock);
       currentBlock = growBlock;
       auto doubledCapacitySSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-          BinaryIntergerOperator::Mul,
-          std::make_unique<TypeModule>(llvmTypeKind::I32), capacitySSA,
+          BinaryIntegerOperator::Mul,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), capacitySSA,
           Operand(2), doubledCapacitySSA));
       auto newCapacitySSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-          BinaryIntergerOperator::Add,
-          std::make_unique<TypeModule>(llvmTypeKind::I32), doubledCapacitySSA,
+          BinaryIntegerOperator::Add,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), doubledCapacitySSA,
           Operand(1), newCapacitySSA));
       auto totSizeSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-          BinaryIntergerOperator::Mul,
-          std::make_unique<TypeModule>(llvmTypeKind::I32), newCapacitySSA,
+          BinaryIntegerOperator::Mul,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), newCapacitySSA,
           Operand(typeLayout.size), totSizeSSA));
       auto newPtrSSA = emitAlloc(totSizeSSA, Operand(typeLayout.alignment));
       auto indexSSA = guard.makeSSA(SSAType::Addr);
       currentBlock->insts.emplace_back(std::make_unique<AllocaInst>(
-          indexSSA, std::make_unique<TypeModule>(llvmTypeKind::I32)));
+          indexSSA, std::make_unique<TypeModule>(LLVMTypeKind::I32)));
       currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I32), Operand(0),
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), Operand(0),
           indexSSA));
       auto condBlockName = guard.generateBasicBlockName();
       currentFunction->basicBlocks.emplace(
@@ -2574,11 +2592,11 @@ void IRGenerator::generateBuiltinFunctions() {
       currentBlock = condBlock;
       auto indexValueSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I32), indexSSA,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), indexSSA,
           indexValueSSA));
       auto loopComparisonSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-          ICmpOperator::Ult, std::make_unique<TypeModule>(llvmTypeKind::I32),
+          ICmpOperator::Ult, std::make_unique<TypeModule>(LLVMTypeKind::I32),
           indexValueSSA, lengthSSA, loopComparisonSSA));
       auto bodyBlockName = guard.generateBasicBlockName();
       currentFunction->basicBlocks.emplace(
@@ -2589,7 +2607,7 @@ void IRGenerator::generateBuiltinFunctions() {
           exitBlockName, std::make_unique<BasicBlock>(exitBlockName));
       auto *exitBlock = currentFunction->basicBlocks.at(exitBlockName).get();
       currentBlock->terminator =
-          std::make_unique<CondInst>(loopComparisonSSA, bodyBlock, exitBlock);
+          std::make_unique<CondBrInst>(loopComparisonSSA, bodyBlock, exitBlock);
       currentBlock = bodyBlock;
       auto originalAddr = guard.makeSSA(SSAType::Addr);
       {
@@ -2618,11 +2636,11 @@ void IRGenerator::generateBuiltinFunctions() {
           valueSSA, newAddr));
       auto nextIndexSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-          BinaryIntergerOperator::Add,
-          std::make_unique<TypeModule>(llvmTypeKind::I32), indexValueSSA,
+          BinaryIntegerOperator::Add,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), indexValueSSA,
           Operand(1), nextIndexSSA));
       currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I32), nextIndexSSA,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), nextIndexSSA,
           indexSSA));
       currentBlock->terminator = std::make_unique<BrInst>(condBlock);
       currentBlock = exitBlock;
@@ -2635,7 +2653,7 @@ void IRGenerator::generateBuiltinFunctions() {
             std::vector<Operand>{Operand(0), Operand(0)}));
       }
       currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::Ptr), newPtrSSA, ptrAddr));
+          std::make_unique<TypeModule>(LLVMTypeKind::Ptr), newPtrSSA, ptrAddr));
       auto capacityAddr = guard.makeSSA(SSAType::Addr);
       {
         auto _ = std::make_unique<TypeModule>(
@@ -2645,7 +2663,7 @@ void IRGenerator::generateBuiltinFunctions() {
             std::vector<Operand>{Operand(0), Operand(2)}));
       }
       currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I32), newCapacitySSA,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), newCapacitySSA,
           capacityAddr));
       currentBlock->terminator = std::make_unique<BrInst>(appendBlock);
       currentBlock = appendBlock;
@@ -2664,8 +2682,8 @@ void IRGenerator::generateBuiltinFunctions() {
           module->paramTypes[1].second, elementAddr));
       auto newLengthSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-          BinaryIntergerOperator::Add,
-          std::make_unique<TypeModule>(llvmTypeKind::I32), lengthSSA,
+          BinaryIntegerOperator::Add,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), lengthSSA,
           Operand(1), newLengthSSA));
       auto lengthAddr = guard.makeSSA(SSAType::Addr);
       {
@@ -2676,10 +2694,10 @@ void IRGenerator::generateBuiltinFunctions() {
             std::vector<Operand>{Operand(0), Operand(1)}));
       }
       currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I32), newLengthSSA,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), newLengthSSA,
           lengthAddr));
       currentBlock->terminator = std::make_unique<ReturnInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::Void));
+          std::make_unique<TypeModule>(LLVMTypeKind::Void));
       break;
     }
     case FunctionKind::Remove: {
@@ -2703,14 +2721,14 @@ void IRGenerator::generateBuiltinFunctions() {
           removedValueSSA));
       auto newLengthSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-          BinaryIntergerOperator::Sub,
-          std::make_unique<TypeModule>(llvmTypeKind::I32), lengthSSA,
+          BinaryIntegerOperator::Sub,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), lengthSSA,
           Operand(1), newLengthSSA));
       auto indexSSA = guard.makeSSA(SSAType::Addr);
       currentBlock->insts.emplace_back(std::make_unique<AllocaInst>(
-          indexSSA, std::make_unique<TypeModule>(llvmTypeKind::I32)));
+          indexSSA, std::make_unique<TypeModule>(LLVMTypeKind::I32)));
       currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I32), removeIndexSSA,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), removeIndexSSA,
           indexSSA));
       auto condBlockName = guard.generateBasicBlockName();
       currentFunction->basicBlocks.emplace(
@@ -2721,10 +2739,10 @@ void IRGenerator::generateBuiltinFunctions() {
       auto comparisonSSA = guard.makeSSA(SSAType::Value);
       auto indexValueSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I32), indexSSA,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), indexSSA,
           indexValueSSA));
       currentBlock->insts.emplace_back(std::make_unique<ICmpInst>(
-          ICmpOperator::Ult, std::make_unique<TypeModule>(llvmTypeKind::I32),
+          ICmpOperator::Ult, std::make_unique<TypeModule>(LLVMTypeKind::I32),
           indexValueSSA, newLengthSSA, comparisonSSA));
       auto bodyBlockName = guard.generateBasicBlockName();
       currentFunction->basicBlocks.emplace(
@@ -2735,12 +2753,12 @@ void IRGenerator::generateBuiltinFunctions() {
           exitBlockName, std::make_unique<BasicBlock>(exitBlockName));
       auto *exitBlock = currentFunction->basicBlocks.at(exitBlockName).get();
       currentBlock->terminator =
-          std::make_unique<CondInst>(comparisonSSA, bodyBlock, exitBlock);
+          std::make_unique<CondBrInst>(comparisonSSA, bodyBlock, exitBlock);
       currentBlock = bodyBlock;
       auto nextIndexSSA = guard.makeSSA(SSAType::Value);
       currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-          BinaryIntergerOperator::Add,
-          std::make_unique<TypeModule>(llvmTypeKind::I32), indexValueSSA,
+          BinaryIntegerOperator::Add,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), indexValueSSA,
           Operand(1), nextIndexSSA));
       auto originalAddr = guard.makeSSA(SSAType::Addr);
       {
@@ -2768,7 +2786,7 @@ void IRGenerator::generateBuiltinFunctions() {
               TypeModule::lowerType(&elementType, false)),
           valueSSA, newAddr));
       currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I32), nextIndexSSA,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), nextIndexSSA,
           indexSSA));
       currentBlock->terminator = std::make_unique<BrInst>(condBlock);
       currentBlock = exitBlock;
@@ -2781,14 +2799,14 @@ void IRGenerator::generateBuiltinFunctions() {
             std::vector<Operand>{Operand(0), Operand(1)}));
       }
       currentBlock->insts.emplace_back(std::make_unique<StoreInst>(
-          std::make_unique<TypeModule>(llvmTypeKind::I32), newLengthSSA,
+          std::make_unique<TypeModule>(LLVMTypeKind::I32), newLengthSSA,
           lengthAddr));
       currentBlock->terminator = std::make_unique<ReturnInst>(
           std::make_unique<TypeModule>(*module->returnType), removedValueSSA);
       break;
     }
     }
-    module->state = functionState::Defined;
+    module->state = FunctionState::Defined;
   }
 }
 

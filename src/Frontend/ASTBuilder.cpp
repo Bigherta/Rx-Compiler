@@ -12,7 +12,7 @@
 #include <vector>
 
 namespace helper {
-position getPosition(antlr4::Token *tok) {
+Position getPosition(antlr4::Token *tok) {
   std::size_t startLine = tok->getLine();
   std::size_t startColumn = tok->getCharPositionInLine();
   std::size_t endLine = startLine;
@@ -22,16 +22,16 @@ position getPosition(antlr4::Token *tok) {
   }
   return {startLine, startColumn, endLine, endColumn};
 }
-position getPosition(antlr4::Token *first, antlr4::Token *last) {
+Position getPosition(antlr4::Token *first, antlr4::Token *last) {
   auto firstTokenPos = getPosition(first);
   auto lastTokenPos = getPosition(last);
   return {firstTokenPos.startLine, firstTokenPos.startColumn,
           lastTokenPos.endLine, lastTokenPos.endColumn};
 }
-position getPosition(antlr4::tree::TerminalNode *terminal) {
+Position getPosition(antlr4::tree::TerminalNode *terminal) {
   return getPosition(terminal->getSymbol());
 }
-position getPosition(antlr4::ParserRuleContext *ctx) {
+Position getPosition(antlr4::ParserRuleContext *ctx) {
   return getPosition(ctx->getStart(), ctx->getStop());
 }
 } // namespace helper
@@ -112,7 +112,7 @@ std::unique_ptr<ItemNode> ASTBuilder::visitItem(RxParser::ItemContext *ctx) {
 std::unique_ptr<FunctionDeclItemNode>
 ASTBuilder::visitFunctionDeclItem(RxParser::FunctionDefinitionContext *ctx) {
   const std::string &funcName = ctx->identifier()->getText();
-  position funcPos = helper::getPosition(ctx);
+  Position funcPos = helper::getPosition(ctx);
   auto funcNode = std::make_unique<FunctionDeclItemNode>(
       funcPos, funcName, visitBlockExprNode(ctx->blockExpression()));
   if (auto *params = ctx->genericParams()) {
@@ -158,7 +158,7 @@ ASTBuilder::visitOuterAttributeNode(RxParser::OuterAttributeContext *ctx) {
       attributes.push_back(Attribute::Copy);
     }
   }
-  position outerAttributePos = helper::getPosition(ctx);
+  Position outerAttributePos = helper::getPosition(ctx);
   return std::make_unique<OuterAttributeNode>(outerAttributePos,
                                               std::move(attributes));
 }
@@ -166,7 +166,7 @@ ASTBuilder::visitOuterAttributeNode(RxParser::OuterAttributeContext *ctx) {
 std::unique_ptr<ItemNode>
 ASTBuilder::visitStructDeclItem(RxParser::StructDefinitionContext *ctx) {
   const std::string &structName = ctx->identifier()->getText();
-  position structPos = helper::getPosition(ctx);
+  Position structPos = helper::getPosition(ctx);
   auto structNode = std::make_unique<StructDeclItemNode>(structPos, structName);
   for (const auto &outAttribute : ctx->outerAttribute()) {
     structNode->outerAttribute.push_back(visitOuterAttributeNode(outAttribute));
@@ -3100,7 +3100,7 @@ std::unique_ptr<ExprNode> ASTBuilder::visitNonBlockPrimaryExprNode(
           visitPathInExprNode(ctx->pathInExpression()));
       if (auto *fields = ctx->structExprFields(); fields) {
         for (auto *exprField : fields->structExprField()) {
-          structExprField field;
+          StructExprField field;
           field.fieldExpr = visitExprNode(exprField->expression());
           field.identifier = exprField->identifier()->getText();
           structExpr->structExprFields.push_back(std::move(field));

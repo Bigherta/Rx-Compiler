@@ -1,6 +1,6 @@
 #pragma once
-#include "Assemble.hpp"
-#include "AssembleBaseVisitor.hpp"
+#include "AsmBaseVisitor.hpp"
+#include "AsmProgram.hpp"
 #include "RegisterManager.hpp"
 #include <any>
 #include <array>
@@ -16,7 +16,7 @@ struct InstInfo {
   bool isBranch = false;
 };
 
-class InstructionEliminator : public AssembleBaseVisitor {
+class InstructionEliminator : public AsmBaseVisitor {
 private:
   using InstList = std::vector<std::unique_ptr<RV32IM_Inst>>;
 

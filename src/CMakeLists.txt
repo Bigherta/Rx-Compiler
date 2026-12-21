@@ -63,32 +63,45 @@ add_executable(rx_compiler main.cpp
   IR/IRBaseVisitor.hpp
   backend/FrameManager.hpp
   backend/FrameManager.cpp
-  backend/Assemble.hpp
-  backend/Assemble.cpp
-  backend/AssembleVisitor.hpp
-  backend/AssembleBaseVisitor.hpp
+  backend/AsmProgram.hpp
+  backend/AsmProgram.cpp
+  backend/AsmVisitor.hpp
+  backend/AsmBaseVisitor.hpp
   backend/CodeGenerator.hpp
   backend/CodeGenerator.cpp
-  backend/AssemblePrinter.hpp
-  Optimization/ReplacementOptimizer.hpp
-  Optimization/ReplacementOptimizer.cpp
-  Optimization/CSEOptimizer.hpp
-  Optimization/CSEOptimizer.cpp
-  Optimization/DCEOptimizer.hpp
-  Optimization/DCEOptimizer.cpp
-  Optimization/CFGOptimizer.hpp
-  Optimization/TailRecursionEliminator.hpp
-  Optimization/Mem2RegPromoter.hpp
-  Optimization/Mem2RegPromoter.cpp
-  Optimization/LiveAnalyzer.hpp
-  Optimization/LiveAnalyzer.cpp
-  Optimization/RegisterAllocator.hpp
-  Optimization/RegisterManager.hpp
-  Optimization/InstructionEliminator.cpp)
+  backend/AsmPrinter.hpp
+  Optimization/IRUtils/CFGBuilder.hpp
+  Optimization/IRUtils/DominatorTreeBuilder.hpp
+  Optimization/IRUtils/DominatorTreeBuilder.cpp
+  Optimization/IRUtils/SSAReplacer.hpp
+  Optimization/IRUtils/SSAReplacer.cpp
+  Optimization/IRPasses/ReplaceOptimizer.hpp
+  Optimization/IRPasses/ReplaceOptimizer.cpp
+  Optimization/IRPasses/Mem2RegPromoter.hpp
+  Optimization/IRPasses/Mem2RegPromoter.cpp
+  Optimization/IRPasses/CSEOptimizer.hpp
+  Optimization/IRPasses/CSEOptimizer.cpp
+  Optimization/IRPasses/DCEOptimizer.hpp
+  Optimization/IRPasses/DCEOptimizer.cpp
+  Optimization/IRPasses/TailRecursionEliminator.hpp
+  Optimization/RegAlloc/LiveAnalyzer.hpp
+  Optimization/RegAlloc/LiveAnalyzer.cpp
+  Optimization/RegAlloc/RegisterAllocator.hpp
+  Optimization/RegAlloc/RegisterManager.hpp
+  Optimization/Asm/InstructionEliminator.hpp
+  Optimization/Asm/InstructionEliminator.cpp
+  Optimization/IRUtils/CallGraphBuilder.hpp
+  Optimization/IRUtils/CallGraphBuilder.cpp
+  Optimization/IRPasses/FunctionInliner.hpp
+  Optimization/IRPasses/FunctionInliner.cpp
+)
 target_include_directories(rx_compiler PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/IR"
   "${CMAKE_CURRENT_SOURCE_DIR}/backend"
-  "${CMAKE_CURRENT_SOURCE_DIR}/Optimization"
+  "${CMAKE_CURRENT_SOURCE_DIR}/Optimization/IRUtils"
+  "${CMAKE_CURRENT_SOURCE_DIR}/Optimization/IRPasses"
+  "${CMAKE_CURRENT_SOURCE_DIR}/Optimization/RegAlloc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/Optimization/Asm"
 )
 target_link_libraries(rx_compiler PRIVATE rx_parser)
 

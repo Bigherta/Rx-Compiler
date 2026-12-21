@@ -39,7 +39,7 @@ ConstValue &ConstValue::operator=(ConstValue &&other) {
   return *this;
 }
 
-Type::Type(TypeKind kind, const position &pos) : kind(kind), pos(pos) {}
+Type::Type(TypeKind kind, const Position &pos) : kind(kind), pos(pos) {}
 
 Type::Type(const std::string &name) : structName(name) {
   kind = TypeKind::Struct;
@@ -114,7 +114,7 @@ bool Type::operator==(const Type &other) const {
   }
 }
 
-LocalSymbol::LocalSymbol(const position &pos, const std::string &name,
+LocalSymbol::LocalSymbol(const Position &pos, const std::string &name,
                          bool isMut, const Type &type)
     : varPos(pos), varName(name), isMut(isMut), varType(type) {}
 
@@ -138,10 +138,10 @@ bool BuiltInNames::isValidDerive(const std::string &derive) {
   return deriveBuiltInNames.contains(derive);
 }
 
-GlobalSymbol::GlobalSymbol(symbolType symbolType) : type(symbolType) {}
+GlobalSymbol::GlobalSymbol(SymbolType symbolType) : type(symbolType) {}
 
 StructSymbol::StructSymbol(const std::string &structName)
-    : GlobalSymbol(symbolType::Struct), name(structName) {}
+    : GlobalSymbol(SymbolType::Struct), name(structName) {}
 
 std::optional<std::string_view>
 StructSymbol::checkTraitDepend(const Type &type, BuiltinTrait trait) {
@@ -214,7 +214,7 @@ std::optional<std::string_view> StructSymbol::checkEqDepend(const Type &type) {
 }
 
 FunctionSymbol::FunctionSymbol(const std::string &funcName)
-    : GlobalSymbol(symbolType::Function), name(funcName), mangledName(funcName),
+    : GlobalSymbol(SymbolType::Function), name(funcName), mangledName(funcName),
       returnType(TypeKind::Unit) {
   functionalType.kind = TypeKind::Function;
   functionalType.functionSymbol = this;
@@ -223,7 +223,7 @@ FunctionSymbol::FunctionSymbol(const std::string &funcName)
 FunctionSymbol::FunctionSymbol(const std::string &funcName,
                                const Type &returnType,
                                const std::vector<Type> &funcParams)
-    : GlobalSymbol(symbolType::Function), name(funcName), mangledName(funcName),
+    : GlobalSymbol(SymbolType::Function), name(funcName), mangledName(funcName),
       returnType(returnType) {
   paramTypes = funcParams;
   functionalType.kind = TypeKind::Function;
@@ -251,12 +251,12 @@ FunctionSymbol::FunctionSymbol(FunctionSymbol &&other) noexcept
 
 ConstantSymbol::ConstantSymbol(const std::string &constantName,
                                const Type &constantType)
-    : GlobalSymbol(symbolType::Constant), name(constantName),
+    : GlobalSymbol(SymbolType::Constant), name(constantName),
       constantType(constantType) {}
 
-ImplSymbol::ImplSymbol() : GlobalSymbol(symbolType::Implementation) {}
+ImplSymbol::ImplSymbol() : GlobalSymbol(SymbolType::Implementation) {}
 
-void DiagnosticError::occur(const position &pos, const std::string &text) {
+void DiagnosticError::occur(const Position &pos, const std::string &text) {
   diagnostics.emplace(pos, text);
 }
 
@@ -264,7 +264,7 @@ bool DiagnosticError::hasError() const { return !diagnostics.empty(); }
 
 std::size_t DiagnosticError::size() const { return diagnostics.size(); }
 
-const std::map<position, std::string> &DiagnosticError::all() const {
+const std::map<Position, std::string> &DiagnosticError::all() const {
   return diagnostics;
 }
 

@@ -37,13 +37,13 @@ public:
 
   virtual std::any visitGEPInst(GEPInst *node) = 0;
 
-  virtual std::any visitInsertvalueInst(InsertvalueInst *node) = 0;
+  virtual std::any visitInsertValueInst(InsertValueInst *node) = 0;
 
-  virtual std::any visitExtractvalueInst(ExtractvalueInst *node) = 0;
+  virtual std::any visitExtractValueInst(ExtractValueInst *node) = 0;
 
   virtual std::any visitBrInst(BrInst *node) = 0;
 
-  virtual std::any visitCondInst(CondInst *node) = 0;
+  virtual std::any visitCondBrInst(CondBrInst *node) = 0;
 
   virtual std::any visitReturnInst(ReturnInst *node) = 0;
 };

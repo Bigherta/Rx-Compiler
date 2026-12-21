@@ -1,26 +1,45 @@
 #include "ASTBuilder.hpp"
 #include "ASTPrinter.hpp"
-#include "IR/IRGenerator.hpp"
-#include "IR/IRPrinter.hpp"
+#include "AsmPrinter.hpp"
+#include "AsmProgram.hpp"
+#include "CFGBuilder.hpp"
+#include "CSEOptimizer.hpp"
+#include "CodeGenerator.hpp"
+#include "DCEOptimizer.hpp"
+#include "DominatorTreeBuilder.hpp"
+#include "FunctionInliner.hpp"
+#include "IRGenerator.hpp"
+#include "IRPrinter.hpp"
 #include "InstructionEliminator.hpp"
-#include "Optimization/CFGOptimizer.hpp"
-#include "Optimization/CSEOptimizer.hpp"
-#include "Optimization/DCEOptimizer.hpp"
-#include "Optimization/Mem2RegPromoter.hpp"
-#include "Optimization/ReplacementOptimizer.hpp"
-#include "Optimization/TailRecursionEliminator.hpp"
+#include "Mem2RegPromoter.hpp"
 #include "RegisterManager.hpp"
+#include "ReplaceOptimizer.hpp"
 #include "RxLexer.h"
 #include "RxParser.h"
 #include "SemanticAnalyzer.hpp"
 #include "SymbolCollector.hpp"
-#include "backend/Assemble.hpp"
-#include "backend/AssemblePrinter.hpp"
-#include "backend/CodeGenerator.hpp"
+#include "TailRecursionEliminator.hpp"
 #include <fstream>
 #include <iostream>
 #include <string>
 #include <utility>
+
+static void runScalarPasses(IRModules &modules, bool promoteAllocas) {
+  ReplaceOptimizer replaceOptimizer;
+  replaceOptimizer.visitIRModules(&modules);
+
+  for (auto &function : modules.functions) {
+    CFGBuilder cfg(*function);
+    DominatorTreeBuilder domTree(*function);
+    if (promoteAllocas) {
+      Mem2RegPromoter mem2reg(function.get(), domTree);
+    }
+    CSEOptimizer cse(*function, domTree);
+  }
+
+  DCEOptimizer dceOptimizer;
+  dceOptimizer.visitIRModules(&modules);
+}
 
 int main(int argc, char **argv) {
   // Exit codes: 0 = accepted, 1 = source error, 2 = argument or file error.
@@ -160,18 +179,11 @@ int main(int argc, char **argv) {
   generator.generateBuiltinFunctions();
   generator.generateEqualFunctions();
 
-  ReplacementOptimizer replacementOptimizer;
-  replacementOptimizer.visitIRModules(&modules);
-
-  for (auto &function : modules.functions) {
-    CFGBuilder cfg(*function);
-    DominatorTreeBuilder domTree(*function);
-    Mem2RegPromoter mem2reg(function.get(), domTree);
-    CSEOptimizer cse(*function, domTree);
+  runScalarPasses(modules, /*promoteAllocas=*/true);
+  if (FunctionInliner(modules).run()) {
+    // Inlining exposes constants and common expressions but adds no allocas.
+    runScalarPasses(modules, /*promoteAllocas=*/false);
   }
-
-  DCEOptimizer dceOptimizer;
-  dceOptimizer.visitIRModules(&modules);
 
   for (auto &function : modules.functions) {
     TailRecursionEliminator tre(*function);
@@ -186,7 +198,7 @@ int main(int argc, char **argv) {
     manager.generateCallingConvention();
     manager.solveSaveRegs();
 
-    Assemble assembly;
+    AsmProgram assembly;
     CodeGenerator codegen(assembly, manager);
     codegen.generateWrapperMainFunction();
     modules.accept(&codegen);
@@ -194,7 +206,7 @@ int main(int argc, char **argv) {
     InstructionEliminator optimizer;
     assembly.accept(&optimizer);
 
-    AssemblePrinter printer(outputFile);
+    AsmPrinter printer(outputFile);
     assembly.accept(&printer);
   }
   outputFile.close();

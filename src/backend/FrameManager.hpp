@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Assemble.hpp"
+#include "AsmProgram.hpp"
 #include "IRBaseVisitor.hpp"
 #include "IRGenerator.hpp"
 #include "RegisterManager.hpp"
@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <utility>
 
-enum class stackTag {
+enum class StackTag {
   StackAddr,
   StoredValue,
 };
@@ -22,7 +22,7 @@ private:
   const RegisterManager &registerManager;
 
 public:
-  std::unordered_map<std::string, std::pair<stackTag, std::size_t>>
+  std::unordered_map<std::string, std::pair<StackTag, std::size_t>>
       stackOffsetMap;
   std::unordered_map<std::string, Register> registerMap;
   std::unordered_map<BasicBlock *, ICmpInst *> branchComparisonTable;
@@ -48,6 +48,6 @@ public:
   std::any visitCastInst(CastInst *) override;
   std::any visitCallInst(CallInst *) override;
   std::any visitGEPInst(GEPInst *) override;
-  std::any visitInsertvalueInst(InsertvalueInst *) override;
-  std::any visitExtractvalueInst(ExtractvalueInst *) override;
+  std::any visitInsertValueInst(InsertValueInst *) override;
+  std::any visitExtractValueInst(ExtractValueInst *) override;
 };

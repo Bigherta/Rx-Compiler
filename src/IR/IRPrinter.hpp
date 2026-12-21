@@ -27,36 +27,36 @@ public:
 
   std::any visitTypeModule(TypeModule *module) override {
     switch (module->kind) {
-    case llvmTypeKind::I32: {
+    case LLVMTypeKind::I32: {
       out << "i32";
       break;
     }
-    case llvmTypeKind::I8: {
+    case LLVMTypeKind::I8: {
       out << "i8";
       break;
     }
-    case llvmTypeKind::I1: {
+    case LLVMTypeKind::I1: {
       out << "i1";
       break;
     }
-    case llvmTypeKind::Ptr: {
+    case LLVMTypeKind::Ptr: {
       out << "ptr";
       break;
     }
-    case llvmTypeKind::Void: {
+    case LLVMTypeKind::Void: {
       out << "void";
       break;
     }
-    case llvmTypeKind::Label: {
+    case LLVMTypeKind::Label: {
       break;
     }
-    case llvmTypeKind::Array: {
+    case LLVMTypeKind::Array: {
       out << "[" << module->length.value() << " x ";
       module->innerType->accept(this);
       out << "]";
       break;
     }
-    case llvmTypeKind::Struct: {
+    case LLVMTypeKind::Struct: {
       out << "%" << module->structName.value();
     } break;
     }
@@ -76,7 +76,7 @@ public:
   }
 
   std::any visitFunctionModule(FunctionModule *module) override {
-    const bool isDefined = module->state == functionState::Defined;
+    const bool isDefined = module->state == FunctionState::Defined;
     out << (isDefined ? "define " : "declare ");
     module->returnType->accept(this);
     out << " @" << module->functionName << "(";
@@ -190,43 +190,43 @@ public:
   std::any visitBinaryInst(BinaryInst *inst) override {
     out << "%" << inst->resultPtr.SSAName << " = ";
     switch (inst->opKind) {
-    case BinaryIntergerOperator::Add:
+    case BinaryIntegerOperator::Add:
       out << "add";
       break;
-    case BinaryIntergerOperator::Sub:
+    case BinaryIntegerOperator::Sub:
       out << "sub";
       break;
-    case BinaryIntergerOperator::Mul:
+    case BinaryIntegerOperator::Mul:
       out << "mul";
       break;
-    case BinaryIntergerOperator::UDiv:
+    case BinaryIntegerOperator::UDiv:
       out << "udiv";
       break;
-    case BinaryIntergerOperator::SDiv:
+    case BinaryIntegerOperator::SDiv:
       out << "sdiv";
       break;
-    case BinaryIntergerOperator::URem:
+    case BinaryIntegerOperator::URem:
       out << "urem";
       break;
-    case BinaryIntergerOperator::SRem:
+    case BinaryIntegerOperator::SRem:
       out << "srem";
       break;
-    case BinaryIntergerOperator::Shl:
+    case BinaryIntegerOperator::Shl:
       out << "shl";
       break;
-    case BinaryIntergerOperator::LShr:
+    case BinaryIntegerOperator::LShr:
       out << "lshr";
       break;
-    case BinaryIntergerOperator::AShr:
+    case BinaryIntegerOperator::AShr:
       out << "ashr";
       break;
-    case BinaryIntergerOperator::And:
+    case BinaryIntegerOperator::And:
       out << "and";
       break;
-    case BinaryIntergerOperator::Or:
+    case BinaryIntegerOperator::Or:
       out << "or";
       break;
-    case BinaryIntergerOperator::Xor:
+    case BinaryIntegerOperator::Xor:
       out << "xor";
       break;
     }
@@ -335,7 +335,7 @@ public:
     return {};
   }
 
-  std::any visitInsertvalueInst(InsertvalueInst *inst) override {
+  std::any visitInsertValueInst(InsertValueInst *inst) override {
     out << "%" << inst->resultPtr.SSAName << " = insertvalue ";
     inst->aggregateType->accept(this);
     out << ' ';
@@ -353,7 +353,7 @@ public:
     return {};
   }
 
-  std::any visitExtractvalueInst(ExtractvalueInst *inst) override {
+  std::any visitExtractValueInst(ExtractValueInst *inst) override {
     out << "%" << inst->resultPtr.SSAName << " = extractvalue ";
     inst->aggregateType->accept(this);
     out << ' ';
@@ -371,7 +371,7 @@ public:
     return {};
   }
 
-  std::any visitCondInst(CondInst *inst) override {
+  std::any visitCondBrInst(CondBrInst *inst) override {
     out << "br i1 ";
     inst->cond.accept(this);
     out << ", label %" << inst->trueTarget->blockName << ", label %"

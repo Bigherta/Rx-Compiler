@@ -91,7 +91,7 @@ std::any DeadCodeEliminator::visitGEPInst(GEPInst *inst) {
   }
   return {};
 }
-std::any DeadCodeEliminator::visitInsertvalueInst(InsertvalueInst *inst) {
+std::any DeadCodeEliminator::visitInsertValueInst(InsertValueInst *inst) {
   inst->isDead = true;
   {
     const auto &name = inst->aggregatePtr.SSAName;
@@ -104,7 +104,7 @@ std::any DeadCodeEliminator::visitInsertvalueInst(InsertvalueInst *inst) {
   }
   return {};
 }
-std::any DeadCodeEliminator::visitExtractvalueInst(ExtractvalueInst *inst) {
+std::any DeadCodeEliminator::visitExtractValueInst(ExtractValueInst *inst) {
   inst->isDead = true;
   const auto &name = inst->aggregateValue.SSAName;
   removeUse(name);
@@ -268,7 +268,7 @@ std::any DCEOptimizer::visitGEPInst(GEPInst *inst) {
   return {};
 }
 
-std::any DCEOptimizer::visitInsertvalueInst(InsertvalueInst *inst) {
+std::any DCEOptimizer::visitInsertValueInst(InsertValueInst *inst) {
   if (std::holds_alternative<Operand::SSA>(inst->newElementValue.operand)) {
     const auto &name =
         std::get<Operand::SSA>(inst->newElementValue.operand).SSAName;
@@ -282,7 +282,7 @@ std::any DCEOptimizer::visitInsertvalueInst(InsertvalueInst *inst) {
   return {};
 }
 
-std::any DCEOptimizer::visitExtractvalueInst(ExtractvalueInst *inst) {
+std::any DCEOptimizer::visitExtractValueInst(ExtractValueInst *inst) {
   ++useCount[inst->aggregateValue.SSAName];
   instructionTable.emplace(inst->resultPtr.SSAName, inst);
   if (!useCount.contains(inst->resultPtr.SSAName)) {
@@ -291,7 +291,7 @@ std::any DCEOptimizer::visitExtractvalueInst(ExtractvalueInst *inst) {
   return {};
 }
 
-std::any DCEOptimizer::visitCondInst(CondInst *inst) {
+std::any DCEOptimizer::visitCondBrInst(CondBrInst *inst) {
   if (std::holds_alternative<Operand::SSA>(inst->cond.operand)) {
     const auto &name = std::get<Operand::SSA>(inst->cond.operand).SSAName;
     ++useCount[name];

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "CFGOptimizer.hpp"
+#include "CFGBuilder.hpp"
 #include "IRGenerator.hpp"
 #include <cstddef>
 #include <memory>

@@ -21,6 +21,13 @@
     "io": [{"input": null, "output": "bool_phi.out"}]
   },
   {
+    "source": "pointer_phi.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Pointer phis as GEP bases, loop-carried pointer swaps and an address-taken reference.",
+    "io": [{"input": null, "output": "pointer_phi.out"}]
+  },
+  {
     "source": "escaped_slot.rx",
     "stage": "codegen",
     "compilation_success": true,

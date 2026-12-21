@@ -1,6 +1,8 @@
 #pragma once
 #include "IRGenerator.hpp"
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 class CFGBuilder {
 
@@ -22,7 +24,7 @@ public:
         if (auto *brInst = dynamic_cast<BrInst *>(terminator.get())) {
           node->successors.emplace_back(brInst->jumpTarget);
         } else if (auto *condInst =
-                       dynamic_cast<CondInst *>(terminator.get())) {
+                       dynamic_cast<CondBrInst *>(terminator.get())) {
           node->successors.emplace_back(condInst->trueTarget);
           node->successors.emplace_back(condInst->falseTarget);
         }

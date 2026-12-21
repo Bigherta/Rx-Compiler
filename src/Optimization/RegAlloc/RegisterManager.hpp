@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Assemble.hpp"
+#include "AsmProgram.hpp"
+#include "CallGraphBuilder.hpp"
 #include "IRGenerator.hpp"
 #include "LiveAnalyzer.hpp"
 #include "RegisterAllocator.hpp"
-#include <algorithm>
 #include <array>
 #include <bitset>
 #include <cstddef>
@@ -12,7 +12,6 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 class RegisterSet {
@@ -80,9 +79,6 @@ struct FunctionInfo {
   std::unordered_map<CallInst *, RegisterSet> liveAcross;
   std::unordered_map<CallInst *, RegisterSet> saveSet;
 
-  std::unordered_set<FunctionModule *> callees;
-  std::size_t componentId = 0;
-
   // Calling convention.
   std::vector<Location> parameters;
   std::optional<Register> returnReg;
@@ -92,119 +88,58 @@ struct FunctionInfo {
 
 class RegisterManager {
 private:
-  std::unordered_map<std::string, FunctionModule *> functionByName;
+  CallGraph callGraph;
   inline static const std::vector<Register> externRegisters{
       Register::ra, Register::t0, Register::t1, Register::t2,
       Register::t3, Register::t4, Register::t5, Register::t6,
       Register::a0, Register::a1, Register::a2, Register::a3,
       Register::a4, Register::a5, Register::a6, Register::a7};
 
-  void buildCallGraph() {
-    for (const auto &function : modules->functions) {
-      auto &info = allocateResult[function.get()];
-      for (const auto &[name, block] : function->basicBlocks) {
-        for (const auto &inst : block->insts) {
-          if (auto *call = dynamic_cast<CallInst *>(inst.get())) {
-            info.callees.insert(functionByName.at(call->calleeName));
-          }
-        }
-      }
-    }
-  }
-
-  std::vector<std::vector<FunctionModule *>> findSCC() {
-    struct Visit {
-      int discoveryTime = 0;
-      int lowLink = 0;
-      bool onStack = false;
-    };
-    std::unordered_map<FunctionModule *, Visit> visits;
-    std::vector<FunctionModule *> stack;
-    std::vector<std::vector<FunctionModule *>> components;
-    int timestamp = 0;
-
-    auto &graph = allocateResult;
-    auto tarjan = [&](this auto &&self, FunctionModule *function) -> void {
-      auto &node = visits[function];
-      node.discoveryTime = node.lowLink = ++timestamp;
-      stack.push_back(function);
-      node.onStack = true;
-
-      for (auto *callee : graph.at(function).callees) {
-        auto &next = visits[callee];
-        if (next.discoveryTime == 0) {
-          self(callee);
-          node.lowLink = std::min(node.lowLink, next.lowLink);
-        } else if (next.onStack) {
-          node.lowLink = std::min(node.lowLink, next.discoveryTime);
-        }
-      }
-      if (node.lowLink != node.discoveryTime)
-        return;
-
-      // With caller -> callee edges, Tarjan emits callees first.
-      auto &component = components.emplace_back();
-      while (true) {
-        auto *member = stack.back();
-        stack.pop_back();
-        visits.at(member).onStack = false;
-        graph.at(member).componentId = components.size() - 1;
-        component.push_back(member);
-        if (member == function)
-          break;
-      }
-    };
-
-    for (const auto &function : modules->functions) {
-      if (visits[function.get()].discoveryTime == 0)
-        tarjan(function.get());
-    }
-    return components;
-  }
-
   void computeSaveCost(LiveAnalyzer &analyzer, std::size_t componentId) const {
     auto &intervals = analyzer.getIntervals();
     for (const auto &[call, names] : analyzer.getLiveAcrossCalls()) {
-      auto *callee = functionByName.at(call->calleeName);
-      const auto &info = allocateResult.at(callee);
+      auto *callee = callGraph.getFunctionByName(call->calleeName);
+      const auto &callInfo = callGraph.nodes.at(callee);
       // Within this SCC the callee can reach the caller, so every choice
       // costs one save. The final saveSet still includes these calls.
-      if (info.componentId == componentId)
+      if (callInfo.componentId == componentId)
         continue;
 
+      const auto &funcInfo = allocateResult.at(callee);
       for (const auto &name : names) {
         auto &cost = intervals.at(name).saveCost;
-        info.clobber.forEach(
+        funcInfo.clobber.forEach(
             [&](Register reg) { ++cost[static_cast<std::size_t>(reg)]; });
       }
     }
   }
 
   void allocateRegister(FunctionModule *function) {
-    auto &info = allocateResult.at(function);
-    if (function->state == functionState::Declared) {
-      info.localClobber = externRegisters;
+    auto &funcInfo = allocateResult.at(function);
+    const auto &callInfo = callGraph.nodes.at(function);
+    if (function->state == FunctionState::Declared) {
+      funcInfo.localClobber = externRegisters;
       return;
     }
 
     LiveAnalyzer analyzer(*function);
-    computeSaveCost(analyzer, info.componentId);
+    computeSaveCost(analyzer, callInfo.componentId);
     LinearScanRegisterAllocator allocator;
     auto &intervals = analyzer.getIntervals();
     allocator.linearScanRegisterAllocate(intervals, analyzer.getStackOnly());
     for (const auto &[name, interval] : intervals) {
       if (interval.regId) {
-        info.registerMap.emplace(name, *interval.regId);
-        info.localClobber.insert(*interval.regId);
+        funcInfo.registerMap.emplace(name, *interval.regId);
+        funcInfo.localClobber.insert(*interval.regId);
       }
     }
 
     // Use the final register map to exclude spilled values at each call.
     for (const auto &[call, names] : analyzer.getLiveAcrossCalls()) {
-      auto &liveRegs = info.liveAcross[call];
+      auto &liveRegs = funcInfo.liveAcross[call];
       for (const auto &name : names) {
-        if (auto it = info.registerMap.find(name);
-            it != info.registerMap.end()) {
+        if (auto it = funcInfo.registerMap.find(name);
+            it != funcInfo.registerMap.end()) {
           liveRegs.insert(it->second);
         }
       }
@@ -215,12 +150,12 @@ private:
     RegisterSet clobber;
     for (auto *function : component) {
       allocateRegister(function);
-      const auto &info = allocateResult.at(function);
-      clobber |= info.localClobber;
-      for (auto *callee : info.callees) {
-        const auto &calleeInfo = allocateResult.at(callee);
-        if (calleeInfo.componentId != info.componentId)
-          clobber |= calleeInfo.clobber;
+      const auto &funcInfo = allocateResult.at(function);
+      const auto &callInfo = callGraph.nodes.at(function);
+      clobber |= funcInfo.localClobber;
+      for (auto *callee : callInfo.callees) {
+        if (!callGraph.sameSCC(function, callee))
+          clobber |= allocateResult.at(callee).clobber;
       }
     }
     // Every member can reach all the other members of its SCC.
@@ -231,21 +166,24 @@ private:
 public:
   std::unordered_map<FunctionModule *, FunctionInfo> allocateResult;
   IRModules *modules;
-  explicit RegisterManager(IRModules &modules) : modules(&modules) {
+  explicit RegisterManager(IRModules &modules)
+      : callGraph(modules), modules(&modules) {
     for (const auto &function : modules.functions) {
-      functionByName.emplace(function->functionName, function.get());
+      allocateResult.try_emplace(function.get());
     }
+  }
+  const auto &getCallees(FunctionModule *function) const {
+    return callGraph.nodes.at(function).callees;
   }
 
   void allocateRegisters() {
-    buildCallGraph();
-    for (const auto &component : findSCC())
+    for (const auto &component : callGraph.components)
       allocateComponent(component);
   }
 
   void generateCallingConvention() {
     for (auto &[function, info] : allocateResult) {
-      if (function->state == functionState::Declared) {
+      if (function->state == FunctionState::Declared) {
         // Each RV32 runtime argument occupies one word.
         static constexpr std::array argRegs{
             Register::a0, Register::a1, Register::a2, Register::a3,
@@ -258,14 +196,14 @@ public:
             info.stackArgSize += 4;
           }
         }
-        if (function->returnType->kind != llvmTypeKind::Void) {
+        if (function->returnType->kind != LLVMTypeKind::Void) {
           info.returnReg = Register::a0;
         }
         continue;
       }
       const auto &result = *function->returnType;
-      const bool aggregate = result.kind == llvmTypeKind::Array ||
-                             result.kind == llvmTypeKind::Struct;
+      const bool aggregate = result.kind == LLVMTypeKind::Array ||
+                             result.kind == LLVMTypeKind::Struct;
       // The caller's result pointer precedes all explicit stack arguments.
       info.hasSRet = aggregate && modules->layout(result).size != 0;
       info.stackArgSize = info.hasSRet ? 4 : 0;
@@ -279,7 +217,7 @@ public:
           }
         }
       }
-      if (!aggregate && result.kind != llvmTypeKind::Void) {
+      if (!aggregate && result.kind != LLVMTypeKind::Void) {
         std::array<std::size_t, 32> frequency{};
         for (const auto &[name, block] : function->basicBlocks) {
           auto *ret = dynamic_cast<ReturnInst *>(block->terminator.get());
@@ -314,14 +252,14 @@ public:
     for (const auto &function : modules->functions) {
       auto &info = allocateResult.at(function.get());
       for (const auto &[call, liveRegs] : info.liveAcross) {
-        auto *callee = functionByName.at(call->calleeName);
+        auto *callee = callGraph.getFunctionByName(call->calleeName);
         info.saveSet[call] = liveRegs & allocateResult.at(callee).clobber;
       }
     }
   }
 
   RegisterSet getMainSaveRegs() const {
-    const auto &info = allocateResult.at(functionByName.at("main"));
+    const auto &info = allocateResult.at(callGraph.getFunctionByName("main"));
     RegisterSet callSaveRegs =
         std::vector{Register::s0, Register::s1, Register::s2,  Register::s3,
                     Register::s4, Register::s5, Register::s6,  Register::s7,
@@ -331,6 +269,6 @@ public:
   }
 
   auto *getFunctionByName(const std::string &name) const {
-    return functionByName.contains(name) ? functionByName.at(name) : nullptr;
+    return callGraph.getFunctionByName(name);
   }
 };

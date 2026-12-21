@@ -2,35 +2,12 @@
 #include "IRBaseVisitor.hpp"
 #include "IRGenerator.hpp"
 #include <any>
-#include <cstddef>
 #include <deque>
-#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
-#include <vector>
 
-class Mem2RegReplacer : public IRBaseVisitor {
-  std::unordered_map<std::string, Operand> &replacements;
-  void replacePointer(Operand::SSA &ptr);
-
-public:
-  explicit Mem2RegReplacer(
-      std::unordered_map<std::string, Operand> &replacements);
-
-  std::any visitOperand(Operand *operand) override;
-  std::any visitPhiInst(PhiInst *inst) override;
-  std::any visitBinaryInst(BinaryInst *inst) override;
-  std::any visitICmpInst(ICmpInst *inst) override;
-  std::any visitCastInst(CastInst *inst) override;
-  std::any visitCallInst(CallInst *inst) override;
-  std::any visitLoadInst(LoadInst *inst) override;
-  std::any visitStoreInst(StoreInst *inst) override;
-  std::any visitGEPInst(GEPInst *inst) override;
-  std::any visitInsertvalueInst(InsertvalueInst *inst) override;
-  std::any visitCondInst(CondInst *inst) override;
-  std::any visitReturnInst(ReturnInst *inst) override;
-};
+class DominatorTreeBuilder;
 
 struct MemorySlot {
   AllocaInst *allocaInst;
@@ -39,17 +16,6 @@ struct MemorySlot {
   std::unordered_set<BasicBlock *> liveInBlocks;
   bool eligible = true;
   MemorySlot(AllocaInst *alloca);
-};
-
-class DominatorTreeBuilder {
-public:
-  std::deque<BasicBlock *> reversePostOrder;
-  std::unordered_map<BasicBlock *, std::size_t> rpoIndex;
-  std::unordered_map<BasicBlock *, std::optional<BasicBlock *>> idom;
-  std::unordered_map<BasicBlock *, std::vector<BasicBlock *>> domChildren;
-  std::unordered_map<BasicBlock *, std::unordered_set<BasicBlock *>>
-      dominanceFrontier;
-  DominatorTreeBuilder(FunctionModule &function);
 };
 
 class Mem2RegPromoter {
@@ -86,8 +52,8 @@ public:
   std::any visitCastInst(CastInst *) override;
   std::any visitCallInst(CallInst *) override;
   std::any visitGEPInst(GEPInst *) override;
-  std::any visitInsertvalueInst(InsertvalueInst *) override;
-  std::any visitExtractvalueInst(ExtractvalueInst *) override;
-  std::any visitCondInst(CondInst *) override;
+  std::any visitInsertValueInst(InsertValueInst *) override;
+  std::any visitExtractValueInst(ExtractValueInst *) override;
+  std::any visitCondBrInst(CondBrInst *) override;
   std::any visitReturnInst(ReturnInst *) override;
 };

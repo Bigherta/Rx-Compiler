@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Assemble.hpp"
+#include "AsmProgram.hpp"
 #include "IRBaseVisitor.hpp"
 #include "IRGenerator.hpp"
 #include <any>
@@ -90,9 +90,9 @@ public:
   std::any visitCastInst(CastInst *) override;
   std::any visitCallInst(CallInst *) override;
   std::any visitGEPInst(GEPInst *) override;
-  std::any visitInsertvalueInst(InsertvalueInst *) override;
-  std::any visitExtractvalueInst(ExtractvalueInst *) override;
+  std::any visitInsertValueInst(InsertValueInst *) override;
+  std::any visitExtractValueInst(ExtractValueInst *) override;
   std::any visitBrInst(BrInst *) override;
-  std::any visitCondInst(CondInst *) override;
+  std::any visitCondBrInst(CondBrInst *) override;
   std::any visitReturnInst(ReturnInst *) override;
 };

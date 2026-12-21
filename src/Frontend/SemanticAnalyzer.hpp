@@ -84,7 +84,7 @@ private:
   std::deque<LoopContext> loopStack;
   std::optional<FunctionContext> functionInfoContainer;
   void analyzeStructDependency(StructSymbol &symbol);
-  Type parseIntegerLiteral(const position &pos, std::string literal,
+  Type parseIntegerLiteral(const Position &pos, std::string literal,
                            bool isNegative, Type *expected = nullptr);
   long long parseIntegerLiteral(std::string literal);
 
@@ -105,7 +105,7 @@ private:
   void evaluate();
   auto evaluateConstantSymbol(ConstantSymbol *)
       -> const std::pair<Type, std::variant<std::monostate, long long, bool>>;
-  implementationScope *findImplementationScope(Scope *scope);
+  ImplementationScope *findImplementationScope(Scope *scope);
   void resolveArrayLengths(Type &type);
   std::optional<std::string> getSelfName();
   static bool isIntegerType(const Type &type);
@@ -139,7 +139,7 @@ private:
 public:
   DiagnosticError error;
   std::unique_ptr<Scope> currentScope;
-  globalScope *globalScopeVisitor;
+  GlobalScope *globalScopeVisitor;
   std::unordered_map<std::string, std::unique_ptr<FunctionSymbol>>
       builtinFunctions;
   std::vector<std::unique_ptr<LocalSymbol>> localBindings;

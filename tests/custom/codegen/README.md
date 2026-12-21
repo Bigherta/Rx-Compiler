@@ -1,6 +1,6 @@
 # 自定义汇编后端测试
 
-本目录有 **52 个用例**，采用 `tests/official/codegen` 的清单格式：`manifest.json` 为每份 `.rx`
+本目录有 **53 个用例**，采用 `tests/official/codegen` 的清单格式：`manifest.json` 为每份 `.rx`
 指定输入和预期输出，无输入时使用 `"input": null`。测试用本项目的后端生成
 RV32IM 汇编，在 REIMU 中运行，并逐字节比较标准输出。
 
@@ -41,7 +41,7 @@ make test FILTER=custom:codegen STAGE=codegen
 | `icmp-cond/` | 比较结果跨块使用、与布尔常量比较时的条件反转、分支与合流共享结果 |
 | `branch-fusion/` | 同一组高位输入的有符号与无符号分支、跨块比较、独立及共享谓词 |
 | `cfg-cleanup/` | 短路副作用、不可达循环、结果相同但副作用不同的分支 |
-| [`mem2reg/`](mem2reg/README.md) | 循环 φ 的并行拷贝、布尔提升、地址逃逸及活跃性剪枝 |
+| [`mem2reg/`](mem2reg/README.md) | 循环 φ 的并行拷贝、布尔和指针提升、地址逃逸及活跃性剪枝 |
 | `tail-recursion/` | 深层尾递归、参数交换与重置、无参递归、嵌套调用、递归返回后的写入和跨栈帧引用 |
 | `source-main-calls/` | 用户定义的 `__rx_source_main` 与源码入口互相调用，返回后继续使用参数 |
 | `live-intervals/` | 丢弃返回值的调用仍须读取输入、未使用的尾递归参数、零长度数组合流 |

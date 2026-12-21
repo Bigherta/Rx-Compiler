@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Assemble.hpp"
+#include "AsmProgram.hpp"
 #include "LiveAnalyzer.hpp"
 #include <algorithm>
 #include <array>

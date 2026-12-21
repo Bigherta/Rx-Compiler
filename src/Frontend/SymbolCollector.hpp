@@ -78,14 +78,14 @@ struct FunctionSymbol;
 
 struct Type {
   TypeKind kind;
-  position pos{}; // Synthetic types have a zero-initialized source range.
+  Position pos{}; // Synthetic types have a zero-initialized source range.
   std::optional<std::string> structName;
   std::optional<ConstValue> arrayLen;
   std::optional<FunctionSymbol *> functionSymbol;
   std::unique_ptr<Type>
       elementType; // Inner type of a reference, array, Vec, or Box.
   Type() = default;
-  explicit Type(TypeKind kind, const position &pos = {});
+  explicit Type(TypeKind kind, const Position &pos = {});
   explicit Type(const std::string &name);
   Type(const Type &other);
   Type &operator=(const Type &other);
@@ -95,11 +95,11 @@ struct Type {
 };
 
 struct LocalSymbol {
-  position varPos;
+  Position varPos;
   std::string varName;
   bool isMut;
   Type varType;
-  LocalSymbol(const position &pos, const std::string &name, bool isMut,
+  LocalSymbol(const Position &pos, const std::string &name, bool isMut,
               const Type &type);
 };
 
@@ -118,7 +118,7 @@ public:
   static bool isValidDerive(const std::string &derive);
 };
 
-enum class symbolType {
+enum class SymbolType {
   Function,
   Struct,
   Constant,
@@ -126,14 +126,14 @@ enum class symbolType {
 };
 
 struct GlobalSymbol {
-  symbolType type;
-  position pos{};
-  explicit GlobalSymbol(symbolType symbolType);
+  SymbolType type;
+  Position pos{};
+  explicit GlobalSymbol(SymbolType symbolType);
   virtual ~GlobalSymbol() = default;
 };
 
 struct StructSymbol : GlobalSymbol {
-  enum class dependencyCheckState {
+  enum class DependencyCheckState {
     NotAccess,
     checking,
     checked,
@@ -150,8 +150,8 @@ struct StructSymbol : GlobalSymbol {
   std::vector<StructSymbol *> cloneDependOnThis;
   std::vector<StructSymbol *> partialEqDependOnThis;
   std::vector<StructSymbol *> eqDependOnThis;
-  dependencyCheckState dependencyChecked =
-      StructSymbol::dependencyCheckState::NotAccess;
+  DependencyCheckState dependencyChecked =
+      StructSymbol::DependencyCheckState::NotAccess;
   StructSymbol(const std::string &structName);
 
 private:
@@ -191,7 +191,7 @@ struct ConstantSymbol : GlobalSymbol {
   ConstantSymbol(const std::string &constantName, const Type &constantType);
 };
 struct ImplSymbol : GlobalSymbol {
-  std::vector<position> itemPos;
+  std::vector<Position> itemPos;
   std::string name;
   std::vector<std::unique_ptr<GlobalSymbol>> associateSymbols;
   ImplSymbol();
@@ -208,13 +208,13 @@ public:
 
 class DiagnosticError {
 private:
-  std::map<position, std::string> diagnostics;
+  std::map<Position, std::string> diagnostics;
 
 public:
-  void occur(const position &pos, const std::string &text);
+  void occur(const Position &pos, const std::string &text);
   bool hasError() const;
   std::size_t size() const;
-  const std::map<position, std::string> &all() const;
+  const std::map<Position, std::string> &all() const;
   void report(std::ostream &out) const;
 };
 

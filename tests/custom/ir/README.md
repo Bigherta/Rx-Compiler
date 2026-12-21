@@ -15,7 +15,7 @@ make test FILTER=custom:ir:vec-clone-ir VERBOSE=true
 make test FILTER=custom STAGE=ir
 ```
 
-最后一条还会跑从 `custom:codegen` 自动派生的 45 个 IR 用例。
+最后一条还会跑从 `custom:codegen` 自动派生的 53 个 IR 用例。
 `FILTER` 选择目录前缀，不支持文件名。
 
 需要 CMake、GCC 14、Python 3、`clang-22`、xmake 和已构建的 REIMU。

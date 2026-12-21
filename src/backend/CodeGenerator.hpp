@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Assemble.hpp"
+#include "AsmProgram.hpp"
 #include "FrameManager.hpp"
 #include "IRBaseVisitor.hpp"
 #include "IRGenerator.hpp"
@@ -17,7 +17,7 @@
 class CodeGenerator : public IRBaseVisitor {
 private:
   IRModules *modules;
-  Assemble *assemble;
+  AsmProgram *assemble;
   RV32IM_BasicBlock *currentBlock = nullptr;
   BasicBlock *phiSourceBlock = nullptr;
   FrameManager manager;
@@ -26,7 +26,7 @@ private:
       phiTransferStation;
 
 public:
-  CodeGenerator(Assemble &assemble, const RegisterManager &registerManager);
+  CodeGenerator(AsmProgram &assemble, const RegisterManager &registerManager);
   // Emit the ABI entry point that calls the source program's main function.
   void generateWrapperMainFunction();
 
@@ -39,10 +39,10 @@ public:
   std::any visitCastInst(CastInst *node) override;
   std::any visitCallInst(CallInst *node) override;
   std::any visitGEPInst(GEPInst *node) override;
-  std::any visitInsertvalueInst(InsertvalueInst *node) override;
-  std::any visitExtractvalueInst(ExtractvalueInst *node) override;
+  std::any visitInsertValueInst(InsertValueInst *node) override;
+  std::any visitExtractValueInst(ExtractValueInst *node) override;
   std::any visitBrInst(BrInst *node) override;
-  std::any visitCondInst(CondInst *node) override;
+  std::any visitCondBrInst(CondBrInst *node) override;
   std::any visitReturnInst(ReturnInst *node) override;
 
 private:

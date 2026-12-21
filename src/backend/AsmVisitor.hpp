@@ -1,13 +1,13 @@
 #pragma once
 
-#include "Assemble.hpp"
+#include "AsmProgram.hpp"
 #include <any>
 
-class AssembleVisitor {
+class AsmVisitor {
 public:
-  virtual ~AssembleVisitor() = default;
+  virtual ~AsmVisitor() = default;
 
-  virtual std::any visitRV32_IMAssemble(Assemble *) = 0;
+  virtual std::any visitAsmProgram(AsmProgram *) = 0;
 
   virtual std::any visitRV32_IMBasicBlock(RV32IM_BasicBlock *) = 0;
   virtual std::any visitRV32_IMFunction(RV32IM_Function *) = 0;

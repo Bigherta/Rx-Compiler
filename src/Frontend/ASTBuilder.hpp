@@ -5,10 +5,10 @@
 
 namespace helper {
 // Return the half-open source range of a token, token span, or parse tree node.
-position getPosition(antlr4::Token *tok);
-position getPosition(antlr4::Token *first, antlr4::Token *last);
-position getPosition(antlr4::tree::TerminalNode *terminal);
-position getPosition(antlr4::ParserRuleContext *ctx);
+Position getPosition(antlr4::Token *tok);
+Position getPosition(antlr4::Token *first, antlr4::Token *last);
+Position getPosition(antlr4::tree::TerminalNode *terminal);
+Position getPosition(antlr4::ParserRuleContext *ctx);
 } // namespace helper
 
 class ASTBuilder {

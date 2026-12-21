@@ -1,12 +1,12 @@
 #pragma once
 
-#include "Assemble.hpp"
-#include "AssembleBaseVisitor.hpp"
+#include "AsmBaseVisitor.hpp"
+#include "AsmProgram.hpp"
 #include <array>
 #include <ostream>
 #include <utility>
 
-class AssemblePrinter : public AssembleBaseVisitor {
+class AsmPrinter : public AsmBaseVisitor {
 private:
   void print(Register reg) {
     static constexpr std::array names{
@@ -73,8 +73,8 @@ private:
 
 public:
   std::ostream &out;
-  AssemblePrinter(std::ostream &out) : out(out) {}
-  std::any visitRV32_IMAssemble(Assemble *assemble) override {
+  AsmPrinter(std::ostream &out) : out(out) {}
+  std::any visitAsmProgram(AsmProgram *assemble) override {
     out << ".text" << '\n';
     for (const auto &function : assemble->functions) {
       if (function->functionName == "main") {

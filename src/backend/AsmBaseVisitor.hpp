@@ -1,14 +1,14 @@
 #pragma once
 
-#include "Assemble.hpp"
-#include "AssembleVisitor.hpp"
+#include "AsmProgram.hpp"
+#include "AsmVisitor.hpp"
 
 // Visits do nothing by default, so each pass can override only what it needs.
-class AssembleBaseVisitor : public AssembleVisitor {
+class AsmBaseVisitor : public AsmVisitor {
 public:
-  std::any visitRV32_IMAssemble(Assemble *assemble) override{
-    for (auto &function: assemble->functions){
-        function->accept(this);
+  std::any visitAsmProgram(AsmProgram *assemble) override {
+    for (auto &function : assemble->functions) {
+      function->accept(this);
     }
     return {};
   }

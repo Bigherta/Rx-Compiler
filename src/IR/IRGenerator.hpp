@@ -19,7 +19,7 @@ bool isSignedType(const Type &type);
 bool isBooleanType(const Type &type);
 } // namespace helper
 
-enum class llvmTypeKind {
+enum class LLVMTypeKind {
   I32,
   I8,
   I1,
@@ -37,12 +37,12 @@ struct Module {
 };
 
 struct TypeModule : public Module {
-  llvmTypeKind kind;
+  LLVMTypeKind kind;
   bool isSigned = false;
   std::optional<std::size_t> length = std::nullopt;
   std::optional<std::string> structName = std::nullopt;
   std::unique_ptr<TypeModule> innerType = nullptr;
-  TypeModule(llvmTypeKind kind);
+  TypeModule(LLVMTypeKind kind);
   TypeModule(TypeModule &&other);
   TypeModule(const TypeModule &other);
   TypeModule &operator=(const TypeModule &other);
@@ -87,6 +87,7 @@ struct Operand {
   Operand(const Immediate &immediate);
   Operand(Unit unit);
   Operand(Null null);
+  bool operator<(const Operand &other) const;
   friend bool operator==(const Operand &a, const Operand &b);
   friend bool operator!=(const Operand &a, const Operand &b);
   std::any accept(IRVisitor *visitor);
@@ -134,7 +135,7 @@ struct StoreInst : public Instruction {
             const Operand::SSA &ptr);
 };
 
-enum class BinaryIntergerOperator {
+enum class BinaryIntegerOperator {
   Add,
   Sub,
   Mul,
@@ -150,12 +151,12 @@ enum class BinaryIntergerOperator {
   Xor,
 };
 struct BinaryInst : public Instruction {
-  BinaryIntergerOperator opKind;
+  BinaryIntegerOperator opKind;
   std::unique_ptr<TypeModule> type;
   Operand leftChild;
   Operand rightChild;
   Operand::SSA resultPtr;
-  explicit BinaryInst(BinaryIntergerOperator kind,
+  explicit BinaryInst(BinaryIntegerOperator kind,
                       std::unique_ptr<TypeModule> &&type, const Operand &left,
                       const Operand &right, const Operand::SSA &storePtr);
   std::any accept(IRVisitor *visitor) override;
@@ -225,14 +226,14 @@ struct GEPInst : public Instruction {
   std::any accept(IRVisitor *visitor) override;
 };
 
-struct InsertvalueInst : public Instruction {
+struct InsertValueInst : public Instruction {
   Operand::SSA resultPtr;
   std::unique_ptr<TypeModule> aggregateType;
   Operand::SSA aggregatePtr;
   std::unique_ptr<TypeModule> newElementType;
   Operand newElementValue;
   std::vector<std::size_t> indexOfElements;
-  InsertvalueInst(const Operand::SSA &result,
+  InsertValueInst(const Operand::SSA &result,
                   std::unique_ptr<TypeModule> &&aggregate,
                   const Operand::SSA &aggregateValue,
                   std::unique_ptr<TypeModule> &&elementType,
@@ -241,13 +242,13 @@ struct InsertvalueInst : public Instruction {
   std::any accept(IRVisitor *visitor) override;
 };
 
-struct ExtractvalueInst : public Instruction {
+struct ExtractValueInst : public Instruction {
   Operand::SSA resultPtr;
   std::unique_ptr<TypeModule> aggregateType;
   Operand::SSA aggregateValue;
   std::vector<std::size_t> indexOfElements;
   std::unique_ptr<TypeModule> extractType;
-  ExtractvalueInst(std::unique_ptr<TypeModule> &&extract,
+  ExtractValueInst(std::unique_ptr<TypeModule> &&extract,
                    const Operand::SSA &result,
                    std::unique_ptr<TypeModule> &&aggregate,
                    const Operand::SSA &aggregateValue,
@@ -276,12 +277,12 @@ struct BrInst : Terminator {
   std::any accept(IRVisitor *visitor) override;
 };
 
-struct CondInst : Terminator {
+struct CondBrInst : Terminator {
   Operand cond;
   BasicBlock *trueTarget;
   BasicBlock *falseTarget;
-  CondInst(const Operand &cond, BasicBlock *trueTarget,
-           BasicBlock *falseTarget);
+  CondBrInst(const Operand &cond, BasicBlock *trueTarget,
+             BasicBlock *falseTarget);
   std::any accept(IRVisitor *visitor) override;
 };
 
@@ -294,13 +295,13 @@ struct ReturnInst : Terminator {
              const Operand &returnValue);
 };
 
-enum class functionState {
+enum class FunctionState {
   Declared,
   Defined,
 };
 struct FunctionModule : public Module {
   FunctionSymbol *symbol = nullptr;
-  functionState state;
+  FunctionState state;
   std::string functionName;
   std::unique_ptr<TypeModule> returnType;
   std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>> paramTypes;
@@ -309,7 +310,7 @@ struct FunctionModule : public Module {
   bool hasCall = false;
   FunctionModule(FunctionSymbol *symbol);
   FunctionModule(
-      functionState state, const std::string &funcName,
+      FunctionState state, const std::string &funcName,
       std::unique_ptr<TypeModule> &&returnType,
       std::vector<std::pair<std::unique_ptr<TypeModule>, Operand::SSA>>
           &&paramTypes);
@@ -336,12 +337,12 @@ enum class SSAType {
   Addr,
 };
 
-struct FunctionConstextRecord {
+struct FunctionContextRecord {
   std::size_t addrCounter = 0;
   std::size_t valueCounter = 0;
   std::size_t basicBlockCounter = 0;
   std::unordered_map<const LocalSymbol *, Operand::SSA> localAddressMap;
-  FunctionConstextRecord() = default;
+  FunctionContextRecord() = default;
   Operand::SSA makeSSA(const std::string &name, SSAType kind);
   Operand::SSA makeSSA(SSAType kind);
   std::string generateBasicBlockName();
@@ -357,7 +358,7 @@ struct LoopContextRecord {
 class IRGenerator : public ASTBaseVisitor {
 private:
   IRModules *modules = nullptr;
-  FunctionConstextRecord guard;
+  FunctionContextRecord guard;
   BasicBlock *currentBlock = nullptr;
   FunctionModule *currentFunction = nullptr;
   std::deque<LoopContextRecord> loopContext;

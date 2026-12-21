@@ -1,5 +1,5 @@
 #include "CodeGenerator.hpp"
-#include "Assemble.hpp"
+#include "AsmProgram.hpp"
 #include "IRGenerator.hpp"
 #include <bit>
 #include <cstddef>
@@ -10,7 +10,7 @@
 #include <utility>
 #include <variant>
 
-CodeGenerator::CodeGenerator(Assemble &assemble,
+CodeGenerator::CodeGenerator(AsmProgram &assemble,
                              const RegisterManager &registerManager)
     : modules(registerManager.modules), assemble(&assemble),
       manager(registerManager), registerManager(registerManager) {}
@@ -52,7 +52,7 @@ void CodeGenerator::loadOperand(Register rd, const Operand &operand) {
     const auto &name = std::get<Operand::SSA>(operand.operand).SSAName;
     if (manager.stackOffsetMap.contains(name)) {
       const auto &[tag, offset] = manager.stackOffsetMap.at(name);
-      if (tag == stackTag::StackAddr) {
+      if (tag == StackTag::StackAddr) {
         emitStackAddress(rd, offset);
       } else {
         loadWithOffset(currentBlock->insts, offset, rd, Register::sp);
@@ -92,17 +92,17 @@ void CodeGenerator::conservativePhiCopy(BasicBlock *source, BasicBlock *merge) {
                                       const Operand::SSA &operand,
                                       std::size_t targetOffset) {
     switch (phi->type->kind) {
-    case llvmTypeKind::I32:
-    case llvmTypeKind::I8:
-    case llvmTypeKind::I1:
-    case llvmTypeKind::Ptr: {
+    case LLVMTypeKind::I32:
+    case LLVMTypeKind::I8:
+    case LLVMTypeKind::I1:
+    case LLVMTypeKind::Ptr: {
       loadOperand(Register::t0, operand);
       storeWithOffset(currentBlock->insts, targetOffset, Register::sp,
                       Register::t0);
       break;
     }
-    case llvmTypeKind::Array:
-    case llvmTypeKind::Struct: {
+    case LLVMTypeKind::Array:
+    case LLVMTypeKind::Struct: {
       const auto layout = manager.distributeLayout(*phi->type);
       auto size = layout.size;
       auto alignment = layout.alignment;
@@ -148,8 +148,8 @@ void CodeGenerator::conservativePhiCopy(BasicBlock *source, BasicBlock *merge) {
           (offset + layout.alignment - 1) / layout.alignment * layout.alignment;
       for (const auto &[operand, block] : phi->incoming) {
         if (source == block) {
-          if (phi->type->kind == llvmTypeKind::Array ||
-              phi->type->kind == llvmTypeKind::Struct) {
+          if (phi->type->kind == LLVMTypeKind::Array ||
+              phi->type->kind == LLVMTypeKind::Struct) {
             auto resultOffset = emitSSAOffset(phi->resultSSA);
             for (std::size_t cursor = 0; cursor < layout.size;
                  cursor += layout.alignment) {
@@ -254,8 +254,8 @@ void CodeGenerator::emitPhiAssemble(BasicBlock *source, BasicBlock *merge) {
   if (!merge->phis.empty()) {
     bool existAggregatePhi = false;
     for (const auto &phi : merge->phis) {
-      existAggregatePhi |= phi->type->kind == llvmTypeKind::Array ||
-                           phi->type->kind == llvmTypeKind::Struct;
+      existAggregatePhi |= phi->type->kind == LLVMTypeKind::Array ||
+                           phi->type->kind == LLVMTypeKind::Struct;
     }
     if (existAggregatePhi) {
       conservativePhiCopy(source, merge);
@@ -272,7 +272,7 @@ void CodeGenerator::emitPhiAssemble(BasicBlock *source, BasicBlock *merge) {
           if (auto *ssa = std::get_if<Operand::SSA>(&operand.operand);
               ssa && (manager.registerMap.contains(ssa->SSAName) ||
                       manager.stackOffsetMap.at(ssa->SSAName).first ==
-                          stackTag::StoredValue)) {
+                          StackTag::StoredValue)) {
             auto sourceLocation = emitSSALocation(*ssa);
             auto targetLocation = emitSSALocation(phi->resultSSA);
             if (sourceLocation != targetLocation) {
@@ -392,15 +392,15 @@ void CodeGenerator::receiveParameter(
     std::vector<std::unique_ptr<RV32IM_Inst>> &insts, const TypeModule &type,
     Register rs, const Operand::SSA &parameterSSA) {
   switch (type.kind) {
-  case llvmTypeKind::I32:
-  case llvmTypeKind::I8:
-  case llvmTypeKind::I1:
-  case llvmTypeKind::Ptr: {
+  case LLVMTypeKind::I32:
+  case LLVMTypeKind::I8:
+  case LLVMTypeKind::I1:
+  case LLVMTypeKind::Ptr: {
     storeResult(insts, parameterSSA, rs);
     break;
   }
-  case llvmTypeKind::Array:
-  case llvmTypeKind::Struct: {
+  case LLVMTypeKind::Array:
+  case LLVMTypeKind::Struct: {
     copyAggregate(insts, type, rs, 0, Register::sp,
                   emitSSAOffset(parameterSSA));
     break;
@@ -438,7 +438,7 @@ void CodeGenerator::generateWrapperMainFunction() {
 }
 
 std::any CodeGenerator::visitFunctionModule(FunctionModule *module) {
-  if (module->state != functionState::Defined) {
+  if (module->state != FunctionState::Defined) {
     return {};
   }
   module->accept(&manager);
@@ -512,13 +512,13 @@ std::any CodeGenerator::visitLoadInst(LoadInst *inst) {
     const auto &[ptrTag, ptrOffset] =
         manager.stackOffsetMap.at(inst->ptrSSA.SSAName);
     switch (ptrTag) {
-    case stackTag::StackAddr: {
-      if (inst->loadType->kind == llvmTypeKind::I32 ||
-          inst->loadType->kind == llvmTypeKind::Ptr) {
+    case StackTag::StackAddr: {
+      if (inst->loadType->kind == LLVMTypeKind::I32 ||
+          inst->loadType->kind == LLVMTypeKind::Ptr) {
         loadWithOffset(currentBlock->insts, ptrOffset, Register::t0,
                        Register::sp);
         storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
-      } else if (inst->loadType->kind == llvmTypeKind::I8) {
+      } else if (inst->loadType->kind == LLVMTypeKind::I8) {
         loadWithOffset(currentBlock->insts, ptrOffset, Register::t0,
                        Register::sp, 1);
         storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
@@ -535,14 +535,14 @@ std::any CodeGenerator::visitLoadInst(LoadInst *inst) {
       }
       break;
     }
-    case stackTag::StoredValue: {
+    case StackTag::StoredValue: {
       loadWithOffset(currentBlock->insts, ptrOffset, Register::t1,
                      Register::sp);
-      if (inst->loadType->kind == llvmTypeKind::I32 ||
-          inst->loadType->kind == llvmTypeKind::Ptr) {
+      if (inst->loadType->kind == LLVMTypeKind::I32 ||
+          inst->loadType->kind == LLVMTypeKind::Ptr) {
         loadWithOffset(currentBlock->insts, 0, Register::t0, Register::t1);
         storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
-      } else if (inst->loadType->kind == llvmTypeKind::I8) {
+      } else if (inst->loadType->kind == LLVMTypeKind::I8) {
         loadWithOffset(currentBlock->insts, 0, Register::t0, Register::t1, 1);
         storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
       } else {
@@ -563,11 +563,11 @@ std::any CodeGenerator::visitLoadInst(LoadInst *inst) {
     }
   } else {
     auto &addrRegister = manager.registerMap.at(inst->ptrSSA.SSAName);
-    if (inst->loadType->kind == llvmTypeKind::I32 ||
-        inst->loadType->kind == llvmTypeKind::Ptr) {
+    if (inst->loadType->kind == LLVMTypeKind::I32 ||
+        inst->loadType->kind == LLVMTypeKind::Ptr) {
       loadWithOffset(currentBlock->insts, 0, Register::t0, addrRegister);
       storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
-    } else if (inst->loadType->kind == llvmTypeKind::I8) {
+    } else if (inst->loadType->kind == LLVMTypeKind::I8) {
       loadWithOffset(currentBlock->insts, 0, Register::t0, addrRegister, 1);
       storeResult(currentBlock->insts, inst->resultSSA, Register::t0);
     } else {
@@ -589,13 +589,13 @@ std::any CodeGenerator::visitStoreInst(StoreInst *inst) {
   if (manager.stackOffsetMap.contains(inst->ptrSSA.SSAName)) {
     const auto &[tag, offset] = manager.stackOffsetMap.at(inst->ptrSSA.SSAName);
     switch (tag) {
-    case stackTag::StackAddr: {
-      if (inst->storeType->kind == llvmTypeKind::I32 ||
-          inst->storeType->kind == llvmTypeKind::Ptr) {
+    case StackTag::StackAddr: {
+      if (inst->storeType->kind == LLVMTypeKind::I32 ||
+          inst->storeType->kind == LLVMTypeKind::Ptr) {
         loadOperand(Register::t0, inst->storeValue);
         storeWithOffset(currentBlock->insts, offset, Register::sp,
                         Register::t0);
-      } else if (inst->storeType->kind == llvmTypeKind::I8) {
+      } else if (inst->storeType->kind == LLVMTypeKind::I8) {
         loadOperand(Register::t0, inst->storeValue);
         storeWithOffset(currentBlock->insts, offset, Register::sp, Register::t0,
                         1);
@@ -616,13 +616,13 @@ std::any CodeGenerator::visitStoreInst(StoreInst *inst) {
       }
       break;
     }
-    case stackTag::StoredValue: {
+    case StackTag::StoredValue: {
       loadWithOffset(currentBlock->insts, offset, Register::t1, Register::sp);
-      if (inst->storeType->kind == llvmTypeKind::I32 ||
-          inst->storeType->kind == llvmTypeKind::Ptr) {
+      if (inst->storeType->kind == LLVMTypeKind::I32 ||
+          inst->storeType->kind == LLVMTypeKind::Ptr) {
         loadOperand(Register::t0, inst->storeValue);
         storeWithOffset(currentBlock->insts, 0, Register::t1, Register::t0);
-      } else if (inst->storeType->kind == llvmTypeKind::I8) {
+      } else if (inst->storeType->kind == LLVMTypeKind::I8) {
         loadOperand(Register::t0, inst->storeValue);
         storeWithOffset(currentBlock->insts, 0, Register::t1, Register::t0, 1);
       } else {
@@ -647,11 +647,11 @@ std::any CodeGenerator::visitStoreInst(StoreInst *inst) {
     }
   } else {
     auto &addrRegister = manager.registerMap.at(inst->ptrSSA.SSAName);
-    if (inst->storeType->kind == llvmTypeKind::I32 ||
-        inst->storeType->kind == llvmTypeKind::Ptr) {
+    if (inst->storeType->kind == LLVMTypeKind::I32 ||
+        inst->storeType->kind == LLVMTypeKind::Ptr) {
       loadOperand(Register::t0, inst->storeValue);
       storeWithOffset(currentBlock->insts, 0, addrRegister, Register::t0);
-    } else if (inst->storeType->kind == llvmTypeKind::I8) {
+    } else if (inst->storeType->kind == LLVMTypeKind::I8) {
       loadOperand(Register::t0, inst->storeValue);
       storeWithOffset(currentBlock->insts, 0, addrRegister, Register::t0, 1);
     } else {
@@ -675,7 +675,7 @@ std::any CodeGenerator::visitStoreInst(StoreInst *inst) {
 
 std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
   switch (inst->opKind) {
-  case BinaryIntergerOperator::Add: {
+  case BinaryIntegerOperator::Add: {
     bool isLeftImm =
         std::holds_alternative<Operand::Immediate>(inst->leftChild.operand);
     bool isRightImm =
@@ -724,7 +724,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::Sub: {
+  case BinaryIntegerOperator::Sub: {
     bool isLeftImm =
         std::holds_alternative<Operand::Immediate>(inst->leftChild.operand);
     bool isRightImm =
@@ -775,7 +775,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::Mul: {
+  case BinaryIntegerOperator::Mul: {
     bool isLeftImm =
         std::holds_alternative<Operand::Immediate>(inst->leftChild.operand);
     bool isRightImm =
@@ -795,14 +795,14 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::UDiv: {
+  case BinaryIntegerOperator::UDiv: {
     loadOperand(Register::t0, inst->leftChild);
     loadOperand(Register::t1, inst->rightChild);
     currentBlock->insts.emplace_back(std::make_unique<RV32IM_DivuInst>(
         Register::t0, Register::t1, Register::t0));
     break;
   }
-  case BinaryIntergerOperator::SDiv: {
+  case BinaryIntegerOperator::SDiv: {
     loadOperand(Register::t0, inst->leftChild);
     const auto *immediate =
         std::get_if<Operand::Immediate>(&inst->rightChild.operand);
@@ -829,14 +829,14 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::URem: {
+  case BinaryIntegerOperator::URem: {
     loadOperand(Register::t0, inst->leftChild);
     loadOperand(Register::t1, inst->rightChild);
     currentBlock->insts.emplace_back(std::make_unique<RV32IM_RemuInst>(
         Register::t0, Register::t1, Register::t0));
     break;
   }
-  case BinaryIntergerOperator::SRem: {
+  case BinaryIntegerOperator::SRem: {
     const auto *immediate =
         std::get_if<Operand::Immediate>(&inst->rightChild.operand);
     const auto divisor = immediate ? immediate->getValue() : 0;
@@ -876,7 +876,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::Shl: {
+  case BinaryIntegerOperator::Shl: {
     bool isLeftImm =
         std::holds_alternative<Operand::Immediate>(inst->leftChild.operand);
     bool isRightImm =
@@ -912,7 +912,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::LShr: {
+  case BinaryIntegerOperator::LShr: {
     bool isLeftImm =
         std::holds_alternative<Operand::Immediate>(inst->leftChild.operand);
     bool isRightImm =
@@ -950,7 +950,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::AShr: {
+  case BinaryIntegerOperator::AShr: {
     bool isLeftImm =
         std::holds_alternative<Operand::Immediate>(inst->leftChild.operand);
     bool isRightImm =
@@ -988,7 +988,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::And: {
+  case BinaryIntegerOperator::And: {
     bool isLeftImm =
         std::holds_alternative<Operand::Immediate>(inst->leftChild.operand);
     bool isRightImm =
@@ -1037,7 +1037,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::Or: {
+  case BinaryIntegerOperator::Or: {
     bool isLeftImm =
         std::holds_alternative<Operand::Immediate>(inst->leftChild.operand);
     bool isRightImm =
@@ -1086,7 +1086,7 @@ std::any CodeGenerator::visitBinaryInst(BinaryInst *inst) {
     }
     break;
   }
-  case BinaryIntergerOperator::Xor: {
+  case BinaryIntegerOperator::Xor: {
     bool isLeftImm =
         std::holds_alternative<Operand::Immediate>(inst->leftChild.operand);
     bool isRightImm =
@@ -1302,14 +1302,14 @@ std::any CodeGenerator::visitCallInst(CallInst *inst) {
     const auto &[type, operand] = inst->params[i];
     if (auto layout = manager.distributeLayout(*type); layout.size) {
       switch (type->kind) {
-      case llvmTypeKind::I32:
-      case llvmTypeKind::I8:
-      case llvmTypeKind::I1:
-      case llvmTypeKind::Ptr: {
+      case LLVMTypeKind::I32:
+      case LLVMTypeKind::I8:
+      case LLVMTypeKind::I1:
+      case LLVMTypeKind::Ptr: {
         if (auto *ssa = std::get_if<Operand::SSA>(&operand.operand)) {
           if (manager.stackOffsetMap.contains(ssa->SSAName) &&
               manager.stackOffsetMap.at(ssa->SSAName).first ==
-                  stackTag::StackAddr) {
+                  StackTag::StackAddr) {
             deferredCopies.emplace_back(&operand, i - emptyParamNum);
           } else if (calleeInfo.parameters[i - emptyParamNum] !=
                      emitSSALocation(*ssa)) {
@@ -1321,8 +1321,8 @@ std::any CodeGenerator::visitCallInst(CallInst *inst) {
         }
         break;
       }
-      case llvmTypeKind::Array:
-      case llvmTypeKind::Struct: {
+      case LLVMTypeKind::Array:
+      case LLVMTypeKind::Struct: {
         const auto &ssa = std::get<Operand::SSA>(operand.operand);
         emitStackAddress(Register::t0, emitSSAOffset(ssa));
         storeWithOffset(currentBlock->insts,
@@ -1372,7 +1372,7 @@ std::any CodeGenerator::visitGEPInst(GEPInst *inst) {
     currentBlock->insts.emplace_back(std::make_unique<RV32IM_AddInst>(
         Register::t0, Register::t1, Register::t0));
   } else {
-    if (inst->getObjType->kind == llvmTypeKind::Array) {
+    if (inst->getObjType->kind == LLVMTypeKind::Array) {
       loadOperand(Register::t0, inst->indexOfElements[1]);
       loadOperand(Register::t1, getSizeOf(*inst->getObjType->innerType));
       currentBlock->insts.emplace_back(std::make_unique<RV32IM_MulInst>(
@@ -1402,7 +1402,7 @@ std::any CodeGenerator::visitGEPInst(GEPInst *inst) {
   return {};
 }
 
-std::any CodeGenerator::visitInsertvalueInst(InsertvalueInst *inst) {
+std::any CodeGenerator::visitInsertValueInst(InsertValueInst *inst) {
   auto resultStartOffset = emitSSAOffset(inst->resultPtr);
   if (inst->aggregatePtr.SSAName != "poison") {
     auto size = getSizeOf(*inst->aggregateType);
@@ -1417,12 +1417,12 @@ std::any CodeGenerator::visitInsertvalueInst(InsertvalueInst *inst) {
   }
   auto insertValue = [&](const TypeModule &innerType, std::size_t insertOffset,
                          const Operand &value) {
-    if (innerType.kind == llvmTypeKind::I32 ||
-        innerType.kind == llvmTypeKind::Ptr) {
+    if (innerType.kind == LLVMTypeKind::I32 ||
+        innerType.kind == LLVMTypeKind::Ptr) {
       loadOperand(Register::t0, value);
       storeWithOffset(currentBlock->insts, insertOffset, Register::sp,
                       Register::t0);
-    } else if (innerType.kind == llvmTypeKind::I8) {
+    } else if (innerType.kind == LLVMTypeKind::I8) {
       loadOperand(Register::t0, value);
       storeWithOffset(currentBlock->insts, insertOffset, Register::sp,
                       Register::t0, 1);
@@ -1442,12 +1442,12 @@ std::any CodeGenerator::visitInsertvalueInst(InsertvalueInst *inst) {
   };
   if (inst->indexOfElements.size() == 1) {
     auto index = inst->indexOfElements.front();
-    if (inst->aggregateType->kind == llvmTypeKind::Array) {
+    if (inst->aggregateType->kind == LLVMTypeKind::Array) {
       auto &innerType = *inst->aggregateType->innerType;
       auto sizeOfElement = getSizeOf(innerType);
       auto insertOffset = resultStartOffset + sizeOfElement * index;
       insertValue(innerType, insertOffset, inst->newElementValue);
-    } else if (inst->aggregateType->kind == llvmTypeKind::Struct) {
+    } else if (inst->aggregateType->kind == LLVMTypeKind::Struct) {
       auto &innerType = *inst->newElementType;
       auto insertOffset =
           resultStartOffset +
@@ -1460,16 +1460,16 @@ std::any CodeGenerator::visitInsertvalueInst(InsertvalueInst *inst) {
   return {};
 }
 
-std::any CodeGenerator::visitExtractvalueInst(ExtractvalueInst *inst) {
+std::any CodeGenerator::visitExtractValueInst(ExtractValueInst *inst) {
   auto extractValue = [&](const TypeModule &extractType,
                           std::size_t extractFromOffset,
                           const auto &resultSSA) {
-    if (extractType.kind == llvmTypeKind::I32 ||
-        extractType.kind == llvmTypeKind::Ptr) {
+    if (extractType.kind == LLVMTypeKind::I32 ||
+        extractType.kind == LLVMTypeKind::Ptr) {
       loadWithOffset(currentBlock->insts, extractFromOffset, Register::t0,
                      Register::sp);
       storeResult(currentBlock->insts, resultSSA, Register::t0);
-    } else if (extractType.kind == llvmTypeKind::I8) {
+    } else if (extractType.kind == LLVMTypeKind::I8) {
       loadWithOffset(currentBlock->insts, extractFromOffset, Register::t0,
                      Register::sp, 1);
       storeResult(currentBlock->insts, resultSSA, Register::t0);
@@ -1489,12 +1489,12 @@ std::any CodeGenerator::visitExtractvalueInst(ExtractvalueInst *inst) {
   auto sourceOffset = emitSSAOffset(inst->aggregateValue);
   if (inst->indexOfElements.size() == 1) {
     auto index = inst->indexOfElements.front();
-    if (inst->aggregateType->kind == llvmTypeKind::Array) {
+    if (inst->aggregateType->kind == LLVMTypeKind::Array) {
       auto &innerType = *inst->aggregateType->innerType;
       auto sizeOfElement = getSizeOf(innerType);
       auto extractFromOffset = sourceOffset + sizeOfElement * index;
       extractValue(*inst->extractType, extractFromOffset, inst->resultPtr);
-    } else if (inst->aggregateType->kind == llvmTypeKind::Struct) {
+    } else if (inst->aggregateType->kind == LLVMTypeKind::Struct) {
       auto extractFromOffset =
           sourceOffset +
           (*getLayoutOf(*inst->aggregateType).fieldOffset)[index];
@@ -1511,7 +1511,7 @@ std::any CodeGenerator::visitBrInst(BrInst *inst) {
   return {};
 }
 
-std::any CodeGenerator::visitCondInst(CondInst *inst) {
+std::any CodeGenerator::visitCondBrInst(CondBrInst *inst) {
   phiTransferStation.emplace(std::pair{phiSourceBlock, inst->trueTarget}, 0);
   phiTransferStation.emplace(std::pair{phiSourceBlock, inst->falseTarget}, 0);
   std::string truePhiTransferName = generatePhiTransferStation(

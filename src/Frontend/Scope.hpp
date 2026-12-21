@@ -38,7 +38,7 @@ public:
   }
 };
 
-class implementationScope : public Scope {
+class ImplementationScope : public Scope {
 private:
   std::unordered_map<std::string, std::unique_ptr<GlobalSymbol>>
       &valueNameSpace;
@@ -49,9 +49,9 @@ private:
 public:
   std::string structName;
 
-  explicit implementationScope() = delete;
+  explicit ImplementationScope() = delete;
 
-  implementationScope(
+  ImplementationScope(
       std::unordered_map<std::string, std::unique_ptr<GlobalSymbol>>
           &valueNameSpace,
       const std::unordered_map<std::string, std::unique_ptr<GlobalSymbol>>
@@ -71,14 +71,14 @@ public:
   }
 };
 
-class globalScope : public Scope {
+class GlobalScope : public Scope {
 public:
   std::unordered_map<std::string, std::unique_ptr<GlobalSymbol>> valueNameSpace;
 
   std::unordered_map<std::string, std::unique_ptr<GlobalSymbol>> typeNameSpace;
 
-  explicit globalScope() = delete;
-  globalScope(SymbolCollector &&collector, DiagnosticError *error)
+  explicit GlobalScope() = delete;
+  GlobalScope(SymbolCollector &&collector, DiagnosticError *error)
       : valueNameSpace(std::move(collector.table.valueNameSpace)),
         typeNameSpace(std::move(collector.table.typeNameSpace)) {
     for (auto &[implName, impl] : collector.table.implementations) {
@@ -91,7 +91,7 @@ public:
         auto &object = dynamic_cast<StructSymbol &>(*typeIterator->second);
         for (std::size_t i = 0; i < impl.associateSymbols.size(); ++i) {
           auto &symbol = impl.associateSymbols[i];
-          if (symbol->type == symbolType::Function) {
+          if (symbol->type == SymbolType::Function) {
             const auto &func = dynamic_cast<const FunctionSymbol &>(*symbol);
             if (object.structSymbols.contains(func.name)) {
               error->occur(impl.itemPos[i],

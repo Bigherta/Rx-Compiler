@@ -1,181 +1,15 @@
 #include "Mem2RegPromoter.hpp"
+#include "DominatorTreeBuilder.hpp"
 #include "IRGenerator.hpp"
-#include "ReplacementOptimizer.hpp"
+#include "SSAReplacer.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <utility>
 #include <variant>
-
-Mem2RegReplacer::Mem2RegReplacer(
-    std::unordered_map<std::string, Operand> &replacements)
-    : replacements(replacements) {}
-
-std::any Mem2RegReplacer::visitOperand(Operand *operand) {
-  ReplacementOptimizer::resolveReplacement(*operand, replacements);
-  return {};
-}
-
-void Mem2RegReplacer::replacePointer(Operand::SSA &ptr) {
-  auto it = replacements.find(ptr.SSAName);
-  if (it != replacements.end()) {
-    it->second.accept(this);
-    ptr = std::get<Operand::SSA>(it->second.operand);
-  }
-}
-
-std::any Mem2RegReplacer::visitPhiInst(PhiInst *inst) {
-  for (auto &[value, predecessor] : inst->incoming) {
-    value.accept(this);
-  }
-  return {};
-}
-
-std::any Mem2RegReplacer::visitBinaryInst(BinaryInst *inst) {
-  inst->leftChild.accept(this);
-  inst->rightChild.accept(this);
-  return {};
-}
-
-std::any Mem2RegReplacer::visitICmpInst(ICmpInst *inst) {
-  inst->leftChild.accept(this);
-  inst->rightChild.accept(this);
-  return {};
-}
-
-std::any Mem2RegReplacer::visitCastInst(CastInst *inst) {
-  inst->castObj.accept(this);
-  return {};
-}
-
-std::any Mem2RegReplacer::visitCallInst(CallInst *inst) {
-  for (auto &[type, argument] : inst->params) {
-    argument.accept(this);
-  }
-  return {};
-}
-
-std::any Mem2RegReplacer::visitLoadInst(LoadInst *inst) {
-  replacePointer(inst->ptrSSA);
-  return {};
-}
-
-std::any Mem2RegReplacer::visitStoreInst(StoreInst *inst) {
-  replacePointer(inst->ptrSSA);
-  inst->storeValue.accept(this);
-  return {};
-}
-
-std::any Mem2RegReplacer::visitGEPInst(GEPInst *inst) {
-  replacePointer(inst->initialPtr);
-  for (auto &index : inst->indexOfElements) {
-    index.accept(this);
-  }
-  return {};
-}
-
-std::any Mem2RegReplacer::visitInsertvalueInst(InsertvalueInst *inst) {
-  inst->newElementValue.accept(this);
-  return {};
-}
-
-std::any Mem2RegReplacer::visitCondInst(CondInst *inst) {
-  inst->cond.accept(this);
-  return {};
-}
-
-std::any Mem2RegReplacer::visitReturnInst(ReturnInst *inst) {
-  if (inst->returnValue) {
-    inst->returnValue->accept(this);
-  }
-  return {};
-}
+#include <vector>
 
 MemorySlot::MemorySlot(AllocaInst *alloca) : allocaInst(alloca) {}
-
-DominatorTreeBuilder::DominatorTreeBuilder(FunctionModule &function) {
-  if (function.entry) {
-    std::unordered_map<BasicBlock *, bool> visited;
-    for (auto &[name, block] : function.basicBlocks) {
-      visited.emplace(block.get(), false);
-    }
-    auto &order = reversePostOrder;
-    auto dfs = [&](this auto &&self, BasicBlock *node) -> void {
-      if (visited.at(node)) {
-        return;
-      }
-      visited.at(node) = true;
-      for (auto &successor : node->successors) {
-        self(successor);
-      }
-      order.push_back(node);
-    };
-    dfs(function.entry);
-    std::reverse(reversePostOrder.begin(), reversePostOrder.end());
-    for (std::size_t i = 0; i < reversePostOrder.size(); ++i) {
-      rpoIndex[reversePostOrder[i]] = i;
-      domChildren.try_emplace(reversePostOrder[i]);
-      dominanceFrontier.try_emplace(reversePostOrder[i]);
-      if (reversePostOrder[i] == function.entry) {
-        idom[reversePostOrder[i]] = function.entry;
-      } else {
-        idom[reversePostOrder[i]] = std::nullopt;
-      }
-    }
-    auto intersect = [&](BasicBlock *leftBlock,
-                         BasicBlock *rightBlock) -> BasicBlock * {
-      while (leftBlock != rightBlock) {
-        while (rpoIndex[leftBlock] > rpoIndex[rightBlock]) {
-          leftBlock = *idom[leftBlock];
-        }
-        while (rpoIndex[leftBlock] < rpoIndex[rightBlock]) {
-          rightBlock = *idom[rightBlock];
-        }
-      }
-      return leftBlock;
-    };
-    while (true) {
-      bool changed = false;
-      for (auto &block : reversePostOrder) {
-        if (block == function.entry) {
-          continue;
-        }
-        std::optional<BasicBlock *> candidate = std::nullopt;
-        for (auto &predecessor : block->predecessors) {
-          if (!idom.at(predecessor)) {
-            continue;
-          } else if (!candidate) {
-            candidate = predecessor;
-          } else {
-            candidate = intersect(*candidate, predecessor);
-          }
-        }
-        if (candidate && candidate != idom.at(block)) {
-          idom.at(block) = candidate;
-          changed = true;
-        }
-      }
-      if (!changed) {
-        break;
-      }
-    }
-    for (auto &block : reversePostOrder) {
-      if (block != function.entry) {
-        domChildren[*idom[block]].emplace_back(block);
-      }
-    }
-    for (auto &block : reversePostOrder) {
-      if (block->predecessors.size() < 2)
-        continue;
-      for (auto *pred : block->predecessors) {
-        for (auto *runner = pred; runner != idom[block];
-             runner = *idom[runner]) {
-          dominanceFrontier[runner].insert(block);
-        }
-      }
-    }
-  }
-}
 
 void Mem2RegPromoter::rename(BasicBlock *block,
                              const DominatorTreeBuilder &builder) {
@@ -199,7 +33,7 @@ void Mem2RegPromoter::rename(BasicBlock *block,
     } else if (auto *storeInst = dynamic_cast<StoreInst *>(inst.get());
                storeInst && checkEligibility((storeInst->ptrSSA.SSAName))) {
       auto valueOperand = storeInst->storeValue;
-      ReplacementOptimizer::resolveReplacement(valueOperand, replacements);
+      SSAReplacer::resolveReplacement(valueOperand, replacements);
       push(storeInst->ptrSSA.SSAName, valueOperand);
       toErase.emplace(inst.get());
     }
@@ -219,8 +53,9 @@ void Mem2RegPromoter::rename(BasicBlock *block,
 
 auto Mem2RegPromoter::getScalarAlloca(Instruction *inst) -> AllocaInst * {
   auto *alloca = dynamic_cast<AllocaInst *>(inst);
-  if (alloca && (alloca->allocaType->kind == llvmTypeKind::I32 ||
-                 alloca->allocaType->kind == llvmTypeKind::I8)) {
+  if (alloca && (alloca->allocaType->kind == LLVMTypeKind::I32 ||
+                 alloca->allocaType->kind == LLVMTypeKind::I8 ||
+                 alloca->allocaType->kind == LLVMTypeKind::Ptr)) {
     return alloca;
   }
   return nullptr;
@@ -350,7 +185,7 @@ Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function,
   }
   rename(function->entry, builder);
   if (!replacements.empty()) {
-    Mem2RegReplacer replacer(replacements);
+    SSAReplacer replacer(replacements);
     function->accept(&replacer);
   }
   for (auto &[name, block] : function->basicBlocks) {
@@ -397,10 +232,14 @@ std::any SlotChecker::visitStoreInst(StoreInst *inst) {
   auto iterator = slotMap.find(inst->ptrSSA.SSAName);
   if (iterator != slotMap.end() && iterator->second.eligible) {
     auto &slot = iterator->second;
-    if (slot.allocaInst->allocaType->kind == inst->storeType->kind) {
-      slot.defBlocks.emplace(currentBlock);
-    } else {
+    const auto kind = slot.allocaInst->allocaType->kind;
+    // Load, store and GEP addresses can only be rewritten to SSA names.
+    if (kind != inst->storeType->kind ||
+        (kind == LLVMTypeKind::Ptr &&
+         !std::holds_alternative<Operand::SSA>(inst->storeValue.operand))) {
       slot.eligible = false;
+    } else {
+      slot.defBlocks.emplace(currentBlock);
     }
   }
   return {};
@@ -438,18 +277,18 @@ std::any SlotChecker::visitGEPInst(GEPInst *inst) {
   return {};
 }
 
-std::any SlotChecker::visitInsertvalueInst(InsertvalueInst *inst) {
+std::any SlotChecker::visitInsertValueInst(InsertValueInst *inst) {
   checkEligibility(inst->aggregatePtr);
   checkEligibility(inst->newElementValue);
   return {};
 }
 
-std::any SlotChecker::visitExtractvalueInst(ExtractvalueInst *inst) {
+std::any SlotChecker::visitExtractValueInst(ExtractValueInst *inst) {
   checkEligibility(inst->aggregateValue);
   return {};
 }
 
-std::any SlotChecker::visitCondInst(CondInst *inst) {
+std::any SlotChecker::visitCondBrInst(CondBrInst *inst) {
   checkEligibility(inst->cond);
   return {};
 }

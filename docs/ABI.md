@@ -8,8 +8,8 @@ RV32IM 后端使用 24 个可分配寄存器。内部函数通过寄存器返回
 
 | 边界 | 调用约定 |
 | --- | --- |
-| 本次编译中有定义的函数（`functionState::Defined`） | 使用内部约定，包括编译器生成的辅助函数和源码入口 `.rx.source_main`。 |
-| 外部声明（`functionState::Declared`） | 使用 RV32 ILP32 标准 ABI。当前运行时包括 `get_i32`、`print_i32`、`println_i32` 和 `__rx_alloc`。 |
+| 本次编译中有定义的函数（`FunctionState::Defined`） | 使用内部约定，包括编译器生成的辅助函数和源码入口 `.rx.source_main`。 |
+| 外部声明（`FunctionState::Declared`） | 使用 RV32 ILP32 标准 ABI。当前运行时包括 `get_i32`、`print_i32`、`println_i32` 和 `__rx_alloc`。 |
 | 对外导出的 `main` | 包装函数保存 `ra` 和内部调用链可能改写的 `s0`～`s11`，调用 `.rx.source_main`，恢复寄存器后通过 `a0` 返回 0。 |
 
 内部约定只用于同一次编译生成的 RV32IM 汇编。重新分配寄存器后，必须同步更新所有调用点。`--emit-ir` 输出的 LLVM IR 不使用这套物理寄存器约定。
@@ -115,8 +115,8 @@ lw   t3, 0(sp)     # 恢复旧值
 
 ## 后端接入与验证
 
-1. [RegisterManager](../src/Optimization/RegisterManager.hpp) 在尾递归消除后构建调用图，按 `findSCC()` 的返回顺序处理各分量，逐个确定 `clobber`。
-2. 分配每个内部函数时，[LiveAnalyzer](../src/Optimization/LiveAnalyzer.hpp) 提供活跃区间和各调用点的跨调用活跃值，`RegisterManager` 计算 `saveCost`，[RegisterAllocator](../src/Optimization/RegisterAllocator.hpp) 执行线性扫描。全部函数分配完成后，`RegisterManager` 生成调用约定并计算各调用点的 `saveSet`。
+1. [RegisterManager](../src/Optimization/RegAlloc/RegisterManager.hpp) 在尾递归消除后构建调用图，按 `findSCC()` 的返回顺序处理各分量，逐个确定 `clobber`。
+2. 分配每个内部函数时，[LiveAnalyzer](../src/Optimization/RegAlloc/LiveAnalyzer.hpp) 提供活跃区间和各调用点的跨调用活跃值，`RegisterManager` 计算 `saveCost`，[RegisterAllocator](../src/Optimization/RegAlloc/RegisterAllocator.hpp) 执行线性扫描。全部函数分配完成后，`RegisterManager` 生成调用约定并计算各调用点的 `saveSet`。
 3. [FrameManager](../src/backend/FrameManager.cpp) 根据调用约定布局栈帧，确定 `frameSize` 后解析传入栈槽。[CodeGenerator](../src/backend/CodeGenerator.cpp) 在函数入口、调用点和返回点读取同一份约定。
 
 [寄存器分配测试](../tests/custom/codegen/register-allocator/) 覆盖 24、25、26 个同时活跃的标量、分支空洞复用、循环回边和跨调用保值。[其他后端测试](../tests/custom/codegen/) 还覆盖参数交换与重复源、递归与互递归、外部运行时调用，以及大栈帧中的聚合参数和返回值。通过生成的汇编区分传参栈槽、调用保护和真正的寄存器溢出。

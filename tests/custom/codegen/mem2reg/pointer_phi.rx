@@ -1,0 +1,35 @@
+fn update(second: bool, a: &mut [i32; 2], b: &mut [i32; 2]) {
+    let mut p = a;
+    if second { p = b; }
+    p[1] += p[0];
+}
+
+fn read(link: &&i32) -> i32 { **link }
+
+fn rotate(n: i32) -> i32 {
+    let a = 3;
+    let b = 7;
+    let mut left = &a;
+    let mut right = &b;
+    let mut i = 0;
+    while i < n {
+        let old = left;
+        left = right;
+        right = old;
+        i += 1;
+    }
+    let saved = left;
+    read(&saved) * 10 + *right
+}
+
+fn main() {
+    let mut a = [2, 3];
+    let mut b = [7, 11];
+    update(false, &mut a, &mut b);
+    println_i32(a[1]);
+    update(true, &mut a, &mut b);
+    println_i32(b[1]);
+    println_i32(rotate(0));
+    println_i32(rotate(1));
+    println_i32(rotate(2));
+}

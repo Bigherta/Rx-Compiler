@@ -28,7 +28,7 @@ void InstLiveInfo::addUse(const Operand &operand) {
 
 void LiveAnalyzer::markStackOnlyIfAggregate(const Operand::SSA &ssa,
                                             const TypeModule &type) {
-  if (type.kind == llvmTypeKind::Array || type.kind == llvmTypeKind::Struct) {
+  if (type.kind == LLVMTypeKind::Array || type.kind == LLVMTypeKind::Struct) {
     stackOnly.emplace(ssa.SSAName);
   }
 }
@@ -297,7 +297,7 @@ std::any LiveAnalyzer::visitGEPInst(GEPInst *inst) {
   return {};
 }
 
-std::any LiveAnalyzer::visitInsertvalueInst(InsertvalueInst *inst) {
+std::any LiveAnalyzer::visitInsertValueInst(InsertValueInst *inst) {
   auto &info = instInfo[inst];
   info.addUse(inst->aggregatePtr);
   info.addUse(inst->newElementValue);
@@ -306,7 +306,7 @@ std::any LiveAnalyzer::visitInsertvalueInst(InsertvalueInst *inst) {
   return {};
 }
 
-std::any LiveAnalyzer::visitExtractvalueInst(ExtractvalueInst *inst) {
+std::any LiveAnalyzer::visitExtractValueInst(ExtractValueInst *inst) {
   auto &info = instInfo[inst];
   info.addUse(inst->aggregateValue);
   info.def = inst->resultPtr.SSAName;
@@ -316,7 +316,7 @@ std::any LiveAnalyzer::visitExtractvalueInst(ExtractvalueInst *inst) {
 
 std::any LiveAnalyzer::visitBrInst(BrInst *) { return {}; }
 
-std::any LiveAnalyzer::visitCondInst(CondInst *inst) {
+std::any LiveAnalyzer::visitCondBrInst(CondBrInst *inst) {
   instInfo[inst].addUse(inst->cond);
   return {};
 }
