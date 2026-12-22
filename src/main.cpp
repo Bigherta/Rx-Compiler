@@ -24,16 +24,14 @@
 #include <string>
 #include <utility>
 
-static void runScalarPasses(IRModules &modules, bool promoteAllocas) {
+void runScalarPasses(IRModules &modules) {
   ReplaceOptimizer replaceOptimizer;
   replaceOptimizer.visitIRModules(&modules);
 
   for (auto &function : modules.functions) {
     CFGBuilder cfg(*function);
     DominatorTreeBuilder domTree(*function);
-    if (promoteAllocas) {
-      Mem2RegPromoter mem2reg(function.get(), domTree);
-    }
+    Mem2RegPromoter mem2reg(function.get(), domTree);
     CSEOptimizer cse(*function, domTree);
   }
 
@@ -179,10 +177,9 @@ int main(int argc, char **argv) {
   generator.generateBuiltinFunctions();
   generator.generateEqualFunctions();
 
-  runScalarPasses(modules, /*promoteAllocas=*/true);
+  runScalarPasses(modules);
   if (FunctionInliner(modules).run()) {
-    // Inlining exposes constants and common expressions but adds no allocas.
-    runScalarPasses(modules, /*promoteAllocas=*/false);
+    runScalarPasses(modules);
   }
 
   for (auto &function : modules.functions) {

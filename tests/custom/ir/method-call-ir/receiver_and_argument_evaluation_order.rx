@@ -5,9 +5,19 @@ impl Cell { fn combine(&self, a: i32, b: i32) -> i32 { self.value * 100 + a * 10
 fn make(p: &mut i32) -> Cell { *p = *p * 10 + 1; Cell { value: 7 } }
 fn mark(p: &mut i32, n: i32) -> i32 { *p = *p * 10 + n; n }
 
-fn subject() -> i32 { let mut n: i32 = 0; let v: i32 = make(&mut n).combine(mark(&mut n, 2), mark(&mut n, 3)); n * 10000 + v }
-fn main() {
+fn receiver() -> i32 {
+    (Cell { value: { return 17; } }).combine(1, 2)
+}
 
-let value = subject();
-println_i32(value as i32);
+fn argument() -> i32 {
+    let cell = Cell { value: 7 };
+    cell.combine(2, { return 23; })
+}
+
+fn main() {
+    let mut n = 0;
+    let v = make(&mut n).combine(mark(&mut n, 2), mark(&mut n, 3));
+    println_i32(n * 10000 + v);
+    println_i32(receiver());
+    println_i32(argument());
 }

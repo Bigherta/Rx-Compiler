@@ -3,22 +3,7 @@
     "source": "reordered_side_effect_values.rx",
     "stage": "ir",
     "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "reordered_side_effect_values.out"
-      }
-    ]
-  },
-  {
-    "source": "access_borrow_temporary_field.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "access_borrow_temporary_field.out"
-      }
-    ]
+    "description": "Evaluate fields in source order and mutably borrow a temporary struct field.",
+    "io": [{"input": null, "output": "reordered_side_effect_values.out"}]
   }
 ]

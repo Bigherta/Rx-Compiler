@@ -1,0 +1,26 @@
+// CHECK-LABEL: define void @main(
+// CHECK-NOT: call {{i32|i8}} @{{update|flip|redirect}}(
+// CHECK: }
+
+fn update(p: &mut i32, delta: i32) -> i32 {
+    let old = *p;
+    *p = 27;
+    *p += delta * 3;
+    old
+}
+
+fn flip(p: &mut bool) -> bool { *p = !*p; *p }
+fn redirect<'a>(dst: &mut &'a i32, src: &'a i32) -> i32 { *dst = src; 0 }
+
+fn main() {
+    let mut x = 17;
+    println_i32(update(&mut x, 5));
+    let y = 53;
+    let mut p = &y;
+    redirect(&mut p, &x);
+    println_i32(*p);
+    println_i32(x);
+    let mut flags = [true; 4];
+    println_i32(flip(&mut flags[0]) as i32);
+    println_i32((flags[1] && flags[2] && flags[3]) as i32);
+}

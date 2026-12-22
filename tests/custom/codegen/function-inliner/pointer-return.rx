@@ -1,0 +1,15 @@
+// CHECK-LABEL: define void @main(
+// CHECK-NOT: call ptr
+// CHECK: }
+
+fn second<'a>(first: &'a mut i32, second: &'a mut i32) -> &'a mut i32 { second }
+fn forward(p: &mut i32) -> &mut i32 { p }
+
+fn main() {
+    let mut a = 7;
+    let mut b = 19;
+    *forward(second(&mut a, &mut b)) += 3;
+    *second(&mut b, &mut a) *= 2;
+    println_i32(a);
+    println_i32(b);
+}

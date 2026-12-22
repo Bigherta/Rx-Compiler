@@ -10,15 +10,8 @@
     "source": "parallel_phi.rx",
     "stage": "codegen",
     "compilation_success": true,
-    "description": "Mutually dependent loop phis preserve simultaneous assignment semantics.",
+    "description": "Swap two i32 values alongside an i8 toggle and a loop counter, including zero iterations.",
     "io": [{"input": null, "output": "parallel_phi.out"}]
-  },
-  {
-    "source": "bool_phi.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "description": "Loop-carried i8 boolean and i32 counter, including zero iterations.",
-    "io": [{"input": null, "output": "bool_phi.out"}]
   },
   {
     "source": "pointer_phi.rx",
@@ -26,13 +19,6 @@
     "compilation_success": true,
     "description": "Pointer phis as GEP bases, loop-carried pointer swaps and an address-taken reference.",
     "io": [{"input": null, "output": "pointer_phi.out"}]
-  },
-  {
-    "source": "escaped_slot.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "description": "Escaped storage stays addressable alongside a promoted scalar.",
-    "io": [{"input": null, "output": "escaped_slot.out"}]
   },
   {
     "source": "existing_and_pruned_phi.rx",

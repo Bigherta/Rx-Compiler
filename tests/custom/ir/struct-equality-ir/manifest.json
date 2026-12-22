@@ -1,35 +1,9 @@
 [
   {
-    "source": "empty_eq.rx",
+    "source": "derived_equality.rx",
     "stage": "ir",
     "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "empty_eq.out"
-      }
-    ]
-  },
-  {
-    "source": "BoxNode_recursive_equal_eq.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "BoxNode_recursive_equal_eq.out"
-      }
-    ]
-  },
-  {
-    "source": "mutual_recursive_mismatch_ne.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "mutual_recursive_mismatch_ne.out"
-      }
-    ]
+    "description": "Compare empty structs, a recursive boxed tree before and after mutating its clone, and mutually recursive chains.",
+    "io": [{"input": null, "output": "derived_equality.out"}]
   }
 ]

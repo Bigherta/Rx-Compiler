@@ -1,39 +1,35 @@
-fn subject(v: &Vec<[bool; 3]>) -> Vec<[bool; 3]> { v.clone() }
+fn copy(v: &Vec<[bool; 3]>) -> Vec<[bool; 3]> { v.clone() }
+fn take(v: &mut Vec<[bool; 3]>, index: usize) -> [bool; 3] { v.remove(index) }
+
+fn show(row: [bool; 3]) {
+    println_i32(row[0] as i32);
+    println_i32(row[1] as i32);
+    println_i32(row[2] as i32);
+}
+
 fn main() {
-let mut fixture_1 = Vec::<[bool; 3]>::new();
-fixture_1.push([true, false, true]);
-fixture_1.push([false, true, false]);
-fixture_1.push([true, true, false]);
-let mut original: Vec<[bool; 3]> = fixture_1;
-let mut counter: i32 = 0;
-let mut cloned = subject(&original);
-println_i32((cloned).len() as i32);
-println_i32((((cloned)[0])[0]) as i32);
-((cloned)[0])[0] = !(((cloned)[0])[0]);
-println_i32((((cloned)[0])[1]) as i32);
-((cloned)[0])[1] = !(((cloned)[0])[1]);
-println_i32((((cloned)[0])[2]) as i32);
-((cloned)[0])[2] = !(((cloned)[0])[2]);
-println_i32((((cloned)[1])[0]) as i32);
-((cloned)[1])[0] = !(((cloned)[1])[0]);
-println_i32((((cloned)[1])[1]) as i32);
-((cloned)[1])[1] = !(((cloned)[1])[1]);
-println_i32((((cloned)[1])[2]) as i32);
-((cloned)[1])[2] = !(((cloned)[1])[2]);
-println_i32((((cloned)[2])[0]) as i32);
-((cloned)[2])[0] = !(((cloned)[2])[0]);
-println_i32((((cloned)[2])[1]) as i32);
-((cloned)[2])[1] = !(((cloned)[2])[1]);
-println_i32((((cloned)[2])[2]) as i32);
-((cloned)[2])[2] = !(((cloned)[2])[2]);
-println_i32((original).len() as i32);
-println_i32((((original)[0])[0]) as i32);
-println_i32((((original)[0])[1]) as i32);
-println_i32((((original)[0])[2]) as i32);
-println_i32((((original)[1])[0]) as i32);
-println_i32((((original)[1])[1]) as i32);
-println_i32((((original)[1])[2]) as i32);
-println_i32((((original)[2])[0]) as i32);
-println_i32((((original)[2])[1]) as i32);
-println_i32((((original)[2])[2]) as i32);
+    let mut original = Vec::<[bool; 3]>::new();
+    original.push([true, false, true]);
+    original.push([false, true, false]);
+    original.push([true, true, false]);
+    let mut cloned = copy(&original);
+    println_i32(cloned.len() as i32);
+    let mut i = 0usize;
+    while i < 3usize {
+        show(cloned[i]);
+        let mut j = 0usize;
+        while j < 3usize {
+            cloned[i][j] = !cloned[i][j];
+            j += 1usize;
+        }
+        i += 1usize;
+    }
+    println_i32(original.len() as i32);
+    show(original[0]);
+    show(original[1]);
+    show(original[2]);
+    show(take(&mut original, 1));
+    println_i32(original.len() as i32);
+    show(original[0]);
+    show(original[1]);
 }

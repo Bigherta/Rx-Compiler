@@ -3,7 +3,7 @@
     "source": "deep.rx",
     "stage": "codegen",
     "compilation_success": true,
-    "description": "Deep tail calls, parallel argument swaps and distinct swap/reset backedges controlled by a boolean.",
+    "description": "Deep tail calls, an unused parameter phi, parallel argument swaps and distinct swap/reset backedges.",
     "io": [{"input": null, "output": "deep.out"}]
   },
   {

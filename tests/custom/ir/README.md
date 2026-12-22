@@ -1,6 +1,6 @@
 # 自定义 IR 测试
 
-本目录有 **44 个独立 IR 用例**。运行器用本项目编译器生成 LLVM IR，再由
+本目录有 **27 个独立 IR 用例**。运行器用本项目编译器生成 LLVM IR，再由
 `clang-22` 生成 RV32IM 汇编，最后在 REIMU 中执行并逐字节比较标准输出。
 
 ## 运行
@@ -15,7 +15,7 @@ make test FILTER=custom:ir:vec-clone-ir VERBOSE=true
 make test FILTER=custom STAGE=ir
 ```
 
-最后一条还会跑从 `custom:codegen` 自动派生的 53 个 IR 用例。
+最后一条还会跑从 `custom:codegen` 自动派生的 47 个 IR 用例。
 `FILTER` 选择目录前缀，不支持文件名。
 
 需要 CMake、GCC 14、Python 3、`clang-22`、xmake 和已构建的 REIMU。
@@ -40,10 +40,14 @@ xmake -y -P vendor/REIMU
 | `control-flow-ir/` | 操作数求值顺序、分支中途返回、短路轨迹、`break` 的值再次跳转、`continue` 后重算条件 |
 | `scalar-ir/`、`unit-ir/` | 整数极值、移位量掩码、回绕运算、Unit 实参的副作用 |
 | `method-call-ir/` | 同名方法、返回值再借用、接收者与实参求值顺序及中途返回 |
-| `struct-expr-ir/`、`struct-equality-ir/` | 乱序初始化、临时字段借用、空结构体、递归及相互递归比较 |
-| `clone-ir/`、`vec-clone-ir/` | 零长度字段、多层引用、嵌套 Box、带填充的元素、递归深克隆与同名固有方法 |
+| `struct-expr-ir/`、`struct-equality-ir/` | 乱序初始化、临时字段借用、空结构体、递归树的深克隆与比较、相互递归比较 |
+| `clone-ir/`、`vec-clone-ir/` | 零长度字段、多层引用、嵌套 Box、三字节元素的克隆与移除、带填充的元素和同名固有方法 |
 | `vec-equality-ir/` | 两个空向量、共享 128 个元素的前缀、第 129 个元素不同及修正后相等 |
-| `vec-mutation-ir/` | 扩容后克隆、移除非整字长元素、清空再填、可变引用移动、固定种子的随机操作与参考结果 |
+| `vec-mutation-ir/` | 扩容后克隆、清空再填、可变引用移动、接收者求值顺序和固定操作序列回放 |
+
+`randomized_reference_model.in` 首项为操作数，之后每两个整数表示一次操作：
+`0 x` 追加 `x`，`1 i` 移除下标 `i`。每步用固定数组核对移除值、长度和全部元素。
+失配时输出负的操作序号（从 1 开始），成功时输出最终长度和首、中、末元素。
 
 清单使用 `"stage": "ir"`、`"compilation_success": true` 和至少一组 `io`。
 无输入用 `"input": null`，空输出用空 `.out`。预期值应独立于待测编译器计算。

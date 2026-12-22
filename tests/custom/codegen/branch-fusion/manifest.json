@@ -4,27 +4,13 @@
     "stage": "codegen",
     "compilation_success": true,
     "io": [{"input": "shared-result.in", "output": "shared-result.out"}],
-    "description": "Use a comparison for both the short-circuit branch and the merged bool value; count RHS calls through their output."
-  },
-  {
-    "source": "cross-block.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "io": [{"input": "ordering.in", "output": "cross-block.out"}],
-    "description": "Branch on a comparison from an earlier block after the inner if's other arm returns."
-  },
-  {
-    "source": "independent-predicates.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "io": [{"input": "ordering.in", "output": "independent-predicates.out"}],
-    "description": "Compute two comparisons with opposite truth values before branching on each in turn."
+    "description": "Trace short-circuit RHS calls and keep a comparison shared by two branches and a merged bool."
   },
   {
     "source": "ordering.rx",
     "stage": "codegen",
     "compilation_success": true,
-    "description": "Branch on the same high-bit and equal values using both signed and unsigned predicates.",
+    "description": "Signed and unsigned ordering, cross-block comparisons after an early return and independent predicates.",
     "io": [{"input": "ordering.in", "output": "ordering.out"}]
   }
 ]

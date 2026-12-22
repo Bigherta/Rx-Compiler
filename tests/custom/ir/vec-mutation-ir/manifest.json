@@ -3,23 +3,8 @@
     "source": "empty_refill.rx",
     "stage": "ir",
     "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "empty_refill.out"
-      }
-    ]
-  },
-  {
-    "source": "two_phase_receiver.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "two_phase_receiver.out"
-      }
-    ]
+    "description": "Read len() inside push() while repeatedly emptying and refilling the same vector.",
+    "io": [{"input": null, "output": "empty_refill.out"}]
   },
   {
     "source": "receiver_and_argument_once.rx",
@@ -69,22 +54,7 @@
     "source": "randomized_reference_model.rx",
     "stage": "ir",
     "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "randomized_reference_model.out"
-      }
-    ]
-  },
-  {
-    "source": "remove_bool_array_stride_3_spare.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "remove_bool_array_stride_3_spare.out"
-      }
-    ]
+    "description": "Replay 120 pushes/removals and compare every element against a fixed array after each operation.",
+    "io": [{"input": "randomized_reference_model.in", "output": "randomized_reference_model.out"}]
   }
 ]

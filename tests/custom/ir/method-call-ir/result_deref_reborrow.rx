@@ -1,10 +1,14 @@
 struct Cell { value: &i32 }
+struct Other { value: i32 }
 
 impl Cell { fn get(&self) -> &&i32 { &self.value } }
+impl Other { fn get(&self) -> i32 { self.value * 10 } }
 
-fn subject() -> i32 { let n: i32 = 17; let c: Cell = Cell { value: &n }; let r: &i32 = c.get(); *r }
 fn main() {
-
-let value = subject();
-println_i32(value as i32);
+    let n = 17;
+    let c = Cell { value: &n };
+    let other = Other { value: 9 };
+    let r: &i32 = c.get();
+    println_i32(*r);
+    println_i32(other.get());
 }

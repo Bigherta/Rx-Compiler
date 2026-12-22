@@ -3,44 +3,14 @@
     "source": "bool_array_stride_3.rx",
     "stage": "ir",
     "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "bool_array_stride_3.out"
-      }
-    ]
+    "description": "Clone three-byte elements independently, then remove the middle row and check both neighbors.",
+    "io": [{"input": null, "output": "bool_array_stride_3.out"}]
   },
   {
     "source": "struct_padding_stride_12.rx",
     "stage": "ir",
     "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "struct_padding_stride_12.out"
-      }
-    ]
-  },
-  {
-    "source": "inherent_element_clone_not_used.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "inherent_element_clone_not_used.out"
-      }
-    ]
-  },
-  {
-    "source": "recursive_node.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "recursive_node.out"
-      }
-    ]
+    "description": "Clone padded elements by their derived implementation, bypassing the inherent clone method.",
+    "io": [{"input": null, "output": "struct_padding_stride_12.out"}]
   }
 ]

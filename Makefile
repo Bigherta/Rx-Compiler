@@ -23,9 +23,15 @@ export RX_TEST_RUN = $(RUN)
 export RX_TEST_PREPARE_RUN ?= $(PREPARE_RUN)
 export FILTER STAGE CLANG COMPILE_TIMEOUT VERBOSE
 
-.PHONY: test runtime
+.PHONY: test test-inliner runtime
 test:
 	@$(PYTHON) scripts/test.py
+
+# Run the usual I/O checks and also verify which calls survive in the IR.
+FILECHECK ?= FileCheck-22
+test-inliner: override export FILTER := custom:codegen:function-inliner
+test-inliner: export RX_TEST_IR = $(IR) && $(FILECHECK) {source} --input-file={output}
+test-inliner: test
 
 # Regenerate and commit this assembly after changing vendor/runtime/runtime.c.
 # The OJ C++ build image has no Clang or RV32 cross compiler.

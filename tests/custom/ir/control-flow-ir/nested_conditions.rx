@@ -6,6 +6,18 @@ fn nested_condition(a: bool, b: bool) -> i32 {
     if if a { b } else { !b } { 31 } else { 47 }
 }
 
+fn record(trace: &mut i32, digit: i32, value: bool) -> bool {
+    *trace = *trace * 10 + digit;
+    value
+}
+
+fn nested_trace(a: bool, b: bool, c: bool) -> i32 {
+    let mut trace = 0;
+    let value = record(&mut trace, 1, a) &&
+        (record(&mut trace, 2, b) || record(&mut trace, 3, c));
+    trace * 10 + value as i32
+}
+
 fn main() {
     let mut count = get_i32();
     while count > 0 {
@@ -14,6 +26,7 @@ fn main() {
         let c = get_i32() != 0;
         println_i32(logic_branches(a, b, c));
         println_i32(nested_condition(a, b));
+        println_i32(nested_trace(a, b, c));
         count -= 1;
     }
 }

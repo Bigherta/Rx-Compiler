@@ -1,23 +1,9 @@
 [
   {
-    "source": "short_circuit.rx",
+    "source": "cleanup.rx",
     "stage": "codegen",
     "compilation_success": true,
-    "io": [{"input": "sample.in", "output": "short_circuit.out"}],
-    "description": "Fold the bypass edges in true && x and false || y while preserving both runtime values and builtin I/O calls."
-  },
-  {
-    "source": "dead_cycle.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "io": [{"input": "sample.in", "output": "dead_cycle.out"}],
-    "description": "An untaken constant arm contains a loop with observable writes and a value flowing into the join."
-  },
-  {
-    "source": "equal_arms.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "io": [{"input": "sample.in", "output": "equal_arms.out"}],
-    "description": "Both arms produce the same value, but their side effects must still follow the runtime condition."
+    "io": [{"input": "sample.in", "output": "cleanup.out"}],
+    "description": "Fold short-circuit edges and an unreachable loop, preserving the side effects of equal-valued branches."
   }
 ]

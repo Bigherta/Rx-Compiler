@@ -1,14 +1,16 @@
 fn swap_loop(n: i32) -> i32 {
     let mut x = 1;
     let mut y = 2;
+    let mut flag = false;
     let mut i = 0;
     while i < n {
         let old_x = x;
         x = y;
         y = old_x;
+        flag = !flag;
         i = i + 1;
     }
-    x * 10 + y
+    (flag as i32) * 100 + x * 10 + y
 }
 fn main() {
     println_i32(swap_loop(0));

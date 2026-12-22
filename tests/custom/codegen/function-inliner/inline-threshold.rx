@@ -1,0 +1,31 @@
+// CHECK-LABEL: define void @main(
+// CHECK-NOT: call i32 @at_limit(
+// CHECK: call i32 @above_limit(
+// CHECK-NOT: call i32 @at_limit(
+// CHECK: ret void
+
+// One load, ten add/store pairs and the final add give 22 instructions.
+fn at_limit(p: &mut i32) -> i32 {
+    *p += 1; *p += 2; *p += 3;
+    *p += 1; *p += 2; *p += 3;
+    *p += 1; *p += 2; *p += 3;
+    *p += 3;
+    *p + 7
+}
+
+// One load and eleven add/store pairs give 23 instructions.
+fn above_limit(p: &mut i32) -> i32 {
+    *p += 1; *p += 2; *p += 3;
+    *p += 1; *p += 2; *p += 3;
+    *p += 1; *p += 2; *p += 3;
+    *p += 3; *p += 7;
+    8
+}
+
+fn main() {
+    let mut x = 0;
+    println_i32(at_limit(&mut x));
+    println_i32(x);
+    println_i32(above_limit(&mut x));
+    println_i32(x);
+}

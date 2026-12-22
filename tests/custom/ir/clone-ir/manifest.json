@@ -1,35 +1,9 @@
 [
   {
-    "source": "zero_length_array_field.rx",
+    "source": "derived_fields.rx",
     "stage": "ir",
     "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "zero_length_array_field.out"
-      }
-    ]
-  },
-  {
-    "source": "double_shared_reference.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "double_shared_reference.out"
-      }
-    ]
-  },
-  {
-    "source": "box_clone_struct_with_box.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "box_clone_struct_with_box.out"
-      }
-    ]
+    "description": "Clone a zero-length array, a double shared reference to a non-Clone target and a nested Box.",
+    "io": [{"input": null, "output": "derived_fields.out"}]
   }
 ]

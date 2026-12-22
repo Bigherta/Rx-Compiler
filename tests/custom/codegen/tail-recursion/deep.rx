@@ -1,6 +1,6 @@
-fn swap(n: i32, a: i32, b: i32) -> i32 {
+fn swap(n: i32, _unused: i32, a: i32, b: i32) -> i32 {
     if n <= 0 { return a * 10 + b; }
-    return swap(n - 1, b, a);
+    return swap(n - 1, 7, b, a);
 }
 
 fn swap_or_reset(x: i32, y: i32, take_swap: bool) -> i32 {
@@ -19,8 +19,8 @@ fn count_steps(left: i32, steps: i32, take_two: bool) {
 }
 
 fn main() {
-    println_i32(swap(1, 1, 2));
-    println_i32(swap(100000, 1, 2));
+    println_i32(swap(1, 123, 1, 2));
+    println_i32(swap(100000, 123, 1, 2));
     println_i32(swap_or_reset(9, 0, true));
     println_i32(swap_or_reset(9, 8, true));
     count_steps(150000, 0, true);

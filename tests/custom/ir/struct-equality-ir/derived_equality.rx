@@ -1,0 +1,46 @@
+#[derive(PartialEq)]
+struct Empty {}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Node { value: i32, children: Vec<Box<Node>> }
+
+fn leaf(value: i32) -> Node {
+    Node { value: value, children: Vec::<Box<Node>>::new() }
+}
+
+fn tree() -> Node {
+    let mut root = leaf(1);
+    let mut child = leaf(3);
+    child.children.push(Box::<Node>::new(leaf(7)));
+    root.children.push(Box::<Node>::new(child));
+    root.children.push(Box::<Node>::new(leaf(7)));
+    root
+}
+
+#[derive(PartialEq)]
+struct A { value: i32, children: Vec<B> }
+#[derive(PartialEq)]
+struct B { value: i32, children: Vec<A> }
+
+fn chain(last: i32) -> A {
+    let mut leaves = Vec::<A>::new();
+    leaves.push(A { value: last, children: Vec::<B>::new() });
+    let mut children = Vec::<B>::new();
+    children.push(B { value: 2, children: leaves });
+    A { value: 1, children: children }
+}
+
+fn main() {
+    let empty = Empty {};
+    println_i32((&empty == &Empty {}) as i32);
+
+    let left = tree();
+    let mut right = left.clone();
+    println_i32((&left == &right) as i32);
+    right.children[0].children[0].value = 9;
+    println_i32((&left == &right) as i32);
+
+    let a = chain(3);
+    println_i32((&a != &chain(4)) as i32);
+    println_i32((&a != &chain(3)) as i32);
+}

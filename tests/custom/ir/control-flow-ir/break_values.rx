@@ -15,10 +15,23 @@ fn retry(limit: i32) -> i32 {
 // Compile the no-exit case without calling it.
 fn no_exit() -> i32 { loop { continue; } }
 
+fn mixed(a: bool, b: bool) -> i32 {
+    let mut n = 0;
+    loop {
+        n += 1;
+        if a { break 11; } else if n < 2 { continue; }
+        else if b { return 22; } else { break 33; }
+    }
+}
+
 fn main() {
     println_i32(nested());
     println_i32(partial(false));
     println_i32(partial(true));
     println_i32(retry(0));
     println_i32(retry(100));
+    println_i32(mixed(false, false));
+    println_i32(mixed(false, true));
+    println_i32(mixed(true, false));
+    println_i32(mixed(true, true));
 }

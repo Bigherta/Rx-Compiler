@@ -7,13 +7,6 @@
     "io": [{"input": "discarded_call.in", "output": "discarded_call.out"}]
   },
   {
-    "source": "unused_phi.rx",
-    "stage": "codegen",
-    "compilation_success": true,
-    "description": "Keep the counter and accumulator intact when tail recursion introduces an unused parameter phi.",
-    "io": [{"input": null, "output": "unused_phi.out"}]
-  },
-  {
     "source": "poison.rx",
     "stage": "codegen",
     "compilation_success": true,

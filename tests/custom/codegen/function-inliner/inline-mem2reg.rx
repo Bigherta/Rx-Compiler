@@ -1,0 +1,26 @@
+// CHECK-LABEL: define i32 @sum(
+// CHECK-NOT: alloca
+// CHECK-NOT: call i32 @advance(
+// CHECK-COUNT-3: = phi i32
+// CHECK-NOT: alloca
+// CHECK-NOT: call i32 @advance(
+// CHECK: }
+
+fn advance(state: &mut i32, by: i32) -> i32 { *state += by; *state }
+
+fn sum(n: i32) -> i32 {
+    let mut state = 2;
+    let mut i = 0;
+    let mut score = 0;
+    while i < n {
+        i += 1;
+        score += advance(&mut state, i);
+    }
+    score * 100 + state
+}
+
+fn main() {
+    println_i32(sum(0));
+    println_i32(sum(1));
+    println_i32(sum(4));
+}

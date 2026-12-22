@@ -98,12 +98,61 @@ CSEOptimizer::CSEOptimizer(FunctionModule &function,
   std::unordered_map<std::string, Operand> ssaReplacements;
   SSAReplacer ssaReplacer(ssaReplacements);
 
-  auto dfs = [&](this auto &&self, BasicBlock *block) -> void {
+  struct MemoryValue {
+    const TypeModule *type;
+    Operand value;
+  };
+
+  auto dfs = [&](this auto &&self, BasicBlock *block,
+                 std::unordered_map<std::string, MemoryValue> memory) -> void {
     // Pointers to map keys stay valid across rehashes in child blocks.
     std::vector<const Expression *> insertedExpressions;
     for (auto &instruction : block->insts) {
       instruction->accept(&ssaReplacer);
-      auto candidate = getExpression(instruction.get());
+      const auto *inst = instruction.get();
+      if (const auto *load = dynamic_cast<const LoadInst *>(inst)) {
+        const auto &addr = load->ptrSSA.SSAName;
+        const auto *type = load->loadType.get();
+        auto it = memory.find(addr);
+        if (it != memory.end() && sameType(it->second.type, type)) {
+          ssaReplacements.emplace(load->resultSSA.SSAName, it->second.value);
+          instruction.reset();
+        } else {
+          memory.insert_or_assign(addr, MemoryValue{type, load->resultSSA});
+        }
+        continue;
+      }
+
+      if (const auto *store = dynamic_cast<const StoreInst *>(inst)) {
+        const auto &addr = store->ptrSSA.SSAName;
+        const auto *type = store->storeType.get();
+        const auto &value = store->storeValue;
+        auto it = memory.find(addr);
+        if (it != memory.end() && sameType(it->second.type, type) &&
+            it->second.value == value) {
+          instruction.reset();
+          continue;
+        }
+
+        // A real write may alias any cached address.
+        memory.clear();
+        // Pointer and aggregate uses require an SSA name in SSAReplacer.
+        const bool scalar =
+            type->kind == LLVMTypeKind::I32 || type->kind == LLVMTypeKind::I8;
+        if (std::holds_alternative<Operand::SSA>(value.operand) ||
+            (scalar &&
+             std::holds_alternative<Operand::Immediate>(value.operand))) {
+          memory.emplace(addr, MemoryValue{type, value});
+        }
+        continue;
+      }
+
+      if (dynamic_cast<const CallInst *>(inst)) {
+        memory.clear();
+        continue;
+      }
+
+      auto candidate = getExpression(inst);
       if (!candidate) {
         continue;
       }
@@ -130,8 +179,16 @@ CSEOptimizer::CSEOptimizer(FunctionModule &function,
 
     std::erase(block->insts, nullptr);
     block->terminator->accept(&ssaReplacer);
-    for (auto *child : dominatorTree.domChildren.at(block)) {
-      self(child);
+    // At joins (including loop headers), other paths may have written memory.
+    const auto &children = dominatorTree.domChildren.at(block);
+    for (auto *child : children) {
+      if (child->predecessors.size() != 1) {
+        self(child, {});
+      } else if (child == children.back()) {
+        self(child, std::move(memory));
+      } else {
+        self(child, memory);
+      }
     }
 
     // Sibling blocks cannot reuse expressions defined in this subtree.
@@ -139,7 +196,7 @@ CSEOptimizer::CSEOptimizer(FunctionModule &function,
       availableExpressions.erase(*expression);
     }
   };
-  dfs(function.entry);
+  dfs(function.entry, {});
 
   // Incoming values can be defined on backedges visited after the phi's block.
   for (auto *block : dominatorTree.reversePostOrder) {

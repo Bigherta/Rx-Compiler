@@ -3,6 +3,13 @@ fn rhs(marker: i32, value: bool) -> bool {
     value
 }
 
+fn shared_result(a: i32, b: i32, other: bool) -> i32 {
+    let predicate = a < b;
+    let merged = if predicate { other } else { predicate };
+    let branch = if predicate { 10 } else { 20 };
+    branch + merged as i32
+}
+
 fn main() {
     let count = get_i32();
     let mut i = 0;
@@ -14,6 +21,7 @@ fn main() {
         println_i32(((a < b) || rhs(72, flag)) as i32);
         println_i32(((a == b) && rhs(73, flag)) as i32);
         println_i32(((a != b) || rhs(74, flag)) as i32);
+        println_i32(shared_result(a, b, flag));
         i += 1;
     }
 }

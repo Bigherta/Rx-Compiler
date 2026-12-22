@@ -1,0 +1,35 @@
+// Match the recursive edges, excluding the constant arguments in main.
+// CHECK-DAG: call i32 @down(i32 %
+// CHECK-DAG: call i32 @left(i32 %
+// CHECK-DAG: call i32 @right(i32 %
+// Only the inlined copies of tick add a constant. Function order is unspecified.
+// CHECK-DAG: add i32 {{.*}}, 1
+// CHECK-DAG: add i32 {{.*}}, 2
+// CHECK-DAG: add i32 {{.*}}, 3
+
+fn tick(p: &mut i32, by: i32) -> i32 { *p += by; *p }
+
+fn down(n: i32, p: &mut i32) -> i32 {
+    if n == 0 { return 0; }
+    let before = tick(p, 1);
+    down(n - 1, p) + before
+}
+
+fn left(n: i32, p: &mut i32) -> i32 {
+    if n == 0 { return 0; }
+    let rest = right(n - 1, p);
+    rest + tick(p, 2)
+}
+
+fn right(n: i32, p: &mut i32) -> i32 {
+    if n == 0 { return 0; }
+    let rest = left(n - 1, p);
+    rest - tick(p, 3)
+}
+
+fn main() {
+    let mut state = 0;
+    println_i32(down(3, &mut state));
+    println_i32(left(4, &mut state));
+    println_i32(state);
+}

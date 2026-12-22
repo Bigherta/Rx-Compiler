@@ -1,0 +1,49 @@
+// CHECK-LABEL: define i32 @double_at(
+// CHECK: [[ADDR:%[^ ]+]] = getelementptr
+// CHECK-NEXT: [[OLD:%[^ ]+]] = load i32, ptr [[ADDR]]
+// CHECK-NEXT: [[SUM:%[^ ]+]] = add i32 [[OLD]], [[OLD]]
+// CHECK-NEXT: store i32 [[SUM]], ptr [[ADDR]]
+// CHECK-NEXT: ret i32 [[SUM]]
+fn double_at(a: &mut [i32; 2], i: usize) -> i32 {
+    a[i] = a[i] + a[i];
+    a[i] = a[i];
+    a[i]
+}
+
+fn bump(p: &mut i32) { *p += 1; }
+
+fn alias(a: &mut [i32; 2], i: usize) -> i32 {
+    let before = a[0];
+    a[i] = 5;
+    let after = a[0];
+    bump(&mut a[0]);
+    before * 100 + after * 10 + a[0]
+}
+
+fn branches(p: &mut i32, left: bool) -> i32 {
+    let first = *p;
+    let chosen = if left {
+        *p += 1;
+        *p
+    } else {
+        *p += 2;
+        *p
+    };
+    let merged = *p;
+    let mut i = 0;
+    while i < 2 {
+        *p += 1;
+        i += 1;
+    }
+    first * 1000 + chosen * 100 + merged * 10 + *p
+}
+
+fn main() {
+    let mut a = [1, 2];
+    println_i32(double_at(&mut a, 0));
+    println_i32(alias(&mut a, 0));
+    println_i32(alias(&mut a, 1));
+    let mut x = 1;
+    println_i32(branches(&mut x, true));
+    println_i32(branches(&mut x, false));
+}

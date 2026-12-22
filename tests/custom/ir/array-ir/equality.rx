@@ -1,0 +1,26 @@
+fn lhs(log: &mut i32) -> [i32; 2] { *log = *log * 10 + 1; [0, 5] }
+fn rhs(log: &mut i32) -> [i32; 2] { *log = *log * 10 + 2; [1, 5] }
+fn same(a: &[[[i32; 2]; 2]; 2], b: &[[[i32; 2]; 2]; 2]) -> bool { a == b }
+
+fn main() {
+    let mut log = 0;
+    let equal = lhs(&mut log) == rhs(&mut log);
+    println_i32(log * 10 + equal as i32);
+
+    let cube = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]];
+    let mut other = cube;
+    println_i32(same(&cube, &other) as i32);
+    other[1][1][1] = 9;
+    println_i32(same(&cube, &other) as i32);
+
+    let mut a = 17;
+    let mut b = 29;
+    let mut c = 17;
+    let mut d = 29;
+    let left = [&mut a, &mut b];
+    let right = [&mut c, &mut d];
+    println_i32((left == right) as i32);
+    *right[1] += 1;
+    println_i32((left == right) as i32);
+    println_i32(*left[1]);
+}

@@ -1,27 +1,5 @@
 [
   {
-    "source": "three_dimensions_last_mismatch.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "three_dimensions_last_mismatch.out"
-      }
-    ]
-  },
-  {
-    "source": "rhs_evaluated_before_element_short_circuit.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": null,
-        "output": "rhs_evaluated_before_element_short_circuit.out"
-      }
-    ]
-  },
-  {
     "source": "repeat_edges.rx",
     "stage": "ir",
     "compilation_success": true,
@@ -58,14 +36,14 @@
     ]
   },
   {
-    "source": "reference_equality.rx",
+    "source": "equality.rx",
     "stage": "ir",
     "compilation_success": true,
-    "description": "Compare distinct mutable targets by value, then change only the last target and compare again.",
+    "description": "Evaluate both operands before comparing, detect the last mismatch in 3D arrays and compare references by value.",
     "io": [
       {
         "input": null,
-        "output": "reference_equality.out"
+        "output": "equality.out"
       }
     ]
   }

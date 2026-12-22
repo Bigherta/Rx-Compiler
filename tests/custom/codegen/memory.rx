@@ -6,6 +6,8 @@ fn add_to(dst: &mut i32, value: i32) {
     *dst += value;
 }
 
+fn flip(p: &mut bool) { *p = !*p; }
+
 fn read_twice(ptr: &&i32) -> i32 {
     **ptr
 }
@@ -30,4 +32,10 @@ fn main() {
     println_i32(*identity(p));
     add_to(&mut b, -5);
     println_i32(b);
+
+    let mut flag = true;
+    flip(&mut flag);
+    println_i32(flag as i32);
+    flag = !flag;
+    println_i32(flag as i32);
 }

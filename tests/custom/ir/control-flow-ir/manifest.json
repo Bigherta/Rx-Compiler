@@ -1,27 +1,5 @@
 [
   {
-    "source": "nested_trace.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": "nested_trace.in",
-        "output": "nested_trace.out"
-      }
-    ]
-  },
-  {
-    "source": "mixed_break_return_continue.rx",
-    "stage": "ir",
-    "compilation_success": true,
-    "io": [
-      {
-        "input": "mixed_break_return_continue.in",
-        "output": "mixed_break_return_continue.out"
-      }
-    ]
-  },
-  {
     "source": "operand_exits.rx",
     "stage": "ir",
     "compilation_success": true,
@@ -49,7 +27,7 @@
     "source": "break_values.rx",
     "stage": "ir",
     "compilation_success": true,
-    "description": "A break value may itself break or continue. Compile a separate loop with no exit.",
+    "description": "Nested break values, mixed break/return/continue edges and a loop with no exit.",
     "io": [
       {
         "input": null,
@@ -61,7 +39,7 @@
     "source": "nested_conditions.rx",
     "stage": "ir",
     "compilation_success": true,
-    "description": "Exercise both a nested condition and short-circuit expressions in branch tails.",
+    "description": "Exercise nested conditions and short-circuit branch tails; trace operand evaluation for every input.",
     "io": [
       {
         "input": "nested_conditions.in",

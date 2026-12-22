@@ -12,6 +12,21 @@ fn unsigned_order(a: u32, b: u32) {
     println_i32(if a >= b { 1 } else { 0 });
 }
 
+fn cross_block(a: i32, b: i32) -> i32 {
+    if (if a != b { a < b } else { return 33; }) {
+        11
+    } else {
+        22
+    }
+}
+
+fn independent(a: i32, b: i32) -> i32 {
+    let first = a < b;
+    let other = a >= b;
+    let base = if first { 10 } else { 20 };
+    if other { base + 1 } else { base + 2 }
+}
+
 fn main() {
     let mut count = get_i32();
     while count > 0 {
@@ -19,6 +34,8 @@ fn main() {
         let b = get_i32();
         signed_order(a, b);
         unsigned_order(a as u32, b as u32);
+        println_i32(cross_block(a, b));
+        println_i32(independent(a, b));
         count -= 1;
     }
 }

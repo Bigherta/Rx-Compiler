@@ -1,6 +1,6 @@
 # 自定义汇编后端测试
 
-本目录有 **53 个用例**，采用 `tests/official/codegen` 的清单格式：`manifest.json` 为每份 `.rx`
+本目录有 **47 个用例**，采用 `tests/official/codegen` 的清单格式：`manifest.json` 为每份 `.rx`
 指定输入和预期输出，无输入时使用 `"input": null`。测试用本项目的后端生成
 RV32IM 汇编，在 REIMU 中运行，并逐字节比较标准输出。
 
@@ -26,6 +26,23 @@ make test FILTER=custom:codegen STAGE=codegen
 省略 `STAGE` 则也会通过 `--emit-ir` 和 Clang 运行派生的 IR 测试。
 失败日志、汇编和实际输出保存在 `target/tests/run-*/`。
 
+## 函数内联
+
+```sh
+make test FILTER=custom:codegen:function-inliner
+make test-inliner 'BUILD=cp vendor/runtime/runtime.s {runtime}'
+```
+
+两条命令都用 7 个程序检查 IR 和汇编的运行结果。第二条复用已构建的编译器，
+还会在 IR 阶段运行 `FileCheck-22`，读取 `.rx` 中的 `CHECK` 注释。
+可用 `FILECHECK=/path/to/FileCheck` 指定工具。普通 `make test` 无需安装 FileCheck。
+
+- `pointer-return`、`load-store`、`gep` 检查引用返回、访存次序、指针写入、相邻字节和动态下标。
+- `inline-mem2reg`、`escaped-pointer` 检查内联后循环 φ 的生成，以及仍传给其他函数的栈槽。
+- `recursive` 检查自递归和互递归调用边，并用三个不同的增量确认 `tick` 在各调用点内联。
+  `inline-threshold` 用同一地址上的连续更新构造
+  22 和 23 条普通指令（不含终结指令），要求前者内联、后者保留。调整内联阈值时应同步更新该用例。
+
 ## 覆盖范围
 
 | 用例 | 覆盖重点 |
@@ -34,18 +51,18 @@ make test FILTER=custom:codegen STAGE=codegen
 | `bitwise.rx` | AND、OR、XOR、按位取反及立即数边界 |
 | `division.rx` | 有符号、无符号除法和余数；负数、高位及最小有符号数 |
 | `shifts.rx` | 左移、算术右移、逻辑右移；移位量 0、1、31 和 33 |
-| `memory.rx` | 局部变量、指针值、引用返回及通过引用间接读写 |
-| `bool-memory.rx` | 布尔值的直接和间接字节读写；相邻整数哨兵 |
+| `memory.rx` | 字节和字的直接与间接读写、指针值、引用返回 |
+| [`function-inliner/`](function-inliner/) | 指针和访存内联、二次 Mem2Reg、递归保护、内联阈值 |
 | `sdiv-power-of-two/` | 负数除以 2 的幂时向零取整、余数符号、掩码的立即数边界 |
 | `integer-comparison/` | 整数六种比较的 `0/1` 结果；有符号与无符号顺序、相等边界、最高位和比较立即数 |
-| `icmp-cond/` | 比较结果跨块使用、与布尔常量比较时的条件反转、分支与合流共享结果 |
+| `icmp-cond/` | 比较结果跨块使用、与布尔常量比较时的条件反转 |
 | `branch-fusion/` | 同一组高位输入的有符号与无符号分支、跨块比较、独立及共享谓词 |
 | `cfg-cleanup/` | 短路副作用、不可达循环、结果相同但副作用不同的分支 |
-| [`mem2reg/`](mem2reg/README.md) | 循环 φ 的并行拷贝、布尔和指针提升、地址逃逸及活跃性剪枝 |
-| `tail-recursion/` | 深层尾递归、参数交换与重置、无参递归、嵌套调用、递归返回后的写入和跨栈帧引用 |
+| [`mem2reg/`](mem2reg/README.md) | 循环 φ 的并行拷贝、布尔和指针提升、活跃性剪枝 |
+| `tail-recursion/` | 深层尾递归、参数交换与重置、未使用参数、无参递归、嵌套调用、递归返回后的写入和跨栈帧引用 |
 | `source-main-calls/` | 用户定义的 `__rx_source_main` 与源码入口互相调用，返回后继续使用参数 |
-| `live-intervals/` | 丢弃返回值的调用仍须读取输入、未使用的尾递归参数、零长度数组合流 |
-| `register-allocator/` | 24～26 个活跃值的分配与溢出、分支空洞中的寄存器复用、循环回边的寄存器与栈槽轮换、跨调用保值、互递归的破坏集合传播和取址局部变量 |
+| `live-intervals/` | 丢弃返回值的调用仍须读取输入、零长度数组合流 |
+| `register-allocator/` | 24～26 个活跃值的分配与溢出、分支空洞中的寄存器复用、循环回边的寄存器与栈槽轮换、跨调用保值和互递归的破坏集合传播 |
 | `control-flow/` | 常量条件、无 `else` 的分支及提前返回 |
 | `phi-scalar/` | 多路 `if` 和 `break` 合流、单前驱、短路右侧 `return`、`break` 或 `continue` |
 | `gep/` | 动态索引嵌套数组和 Vec；按字节、字和整行寻址；字节写入不改变邻居 |

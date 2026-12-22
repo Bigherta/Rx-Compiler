@@ -2,81 +2,83 @@
 #include "CallGraphBuilder.hpp"
 #include "IRBaseVisitor.hpp"
 #include "IRGenerator.hpp"
+#include <any>
 #include <cstddef>
+#include <memory>
+#include <string>
+#include <unordered_map>
+
 class FunctionInliner {
+public:
+  explicit FunctionInliner(IRModules &modules);
+  bool run();
+
 private:
   struct InlineContext : public IRBaseVisitor {
+    std::unordered_map<BasicBlock *, BasicBlock *> blockMap;
     std::unordered_map<std::string, Operand> valueMap;
     std::unique_ptr<Instruction> cloned;
+    std::unique_ptr<Terminator> clonedTerminator;
     std::size_t inlineId;
     std::size_t ssaCounter = 0;
 
     InlineContext(const FunctionModule &callee, const CallInst &call,
-                  std::size_t inlineId)
-        : inlineId(inlineId) {
-      for (std::size_t i = 0; i < callee.paramTypes.size(); ++i) {
-        valueMap.emplace(callee.paramTypes[i].second.SSAName,
-                         call.params[i].second);
+                  std::size_t inlineId);
+    Operand replace(const Operand &operand) const;
+    Operand::SSA replaceAddress(const Operand::SSA &address) const;
+    BasicBlock *replaceBlock(BasicBlock *oldBlock) const {
+      if (blockMap.contains(oldBlock)) {
+        return blockMap.at(oldBlock);
       }
+      return oldBlock;
     }
+    void defineSSA(const Operand::SSA &oldSSA);
+    void defineBlock(BasicBlock &oldBlock, FunctionModule &caller);
 
-    Operand replace(const Operand &operand) const {
-      if (auto *ssa = std::get_if<Operand::SSA>(&operand.operand);
-          ssa && valueMap.contains(ssa->SSAName)) {
-        return valueMap.at(ssa->SSAName);
-      }
-      return operand;
-    }
+    struct prepareScanner : public IRBaseVisitor {
+      InlineContext *context;
+      FunctionModule *caller;
+      prepareScanner(InlineContext *ctx, FunctionModule *caller);
+      std::any visitBasicBlock(BasicBlock *) override;
+      std::any visitBinaryInst(BinaryInst *) override;
+      std::any visitICmpInst(ICmpInst *) override;
+      std::any visitCastInst(CastInst *) override;
+      std::any visitLoadInst(LoadInst *) override;
+      std::any visitGEPInst(GEPInst *) override;
+      std::any visitPhiInst(PhiInst *) override;
+    };
 
-    Operand::SSA define(const Operand::SSA &oldSSA) {
-      Operand::SSA newSSA{"inline." + std::to_string(inlineId) + "." +
-                          std::to_string(ssaCounter++)};
-      valueMap.emplace(oldSSA.SSAName, newSSA);
-      return newSSA;
-    }
-
+    void prepare(FunctionModule &caller, FunctionModule &callee,
+                 BasicBlock *currentBlock);
     std::any visitBinaryInst(BinaryInst *) override;
-
     std::any visitICmpInst(ICmpInst *) override;
-
     std::any visitCastInst(CastInst *) override;
-
+    std::any visitLoadInst(LoadInst *) override;
+    std::any visitStoreInst(StoreInst *) override;
+    std::any visitGEPInst(GEPInst *) override;
+    std::any visitBrInst(BrInst *) override;
+    std::any visitCondBrInst(CondBrInst *) override;
     std::unique_ptr<Instruction> cloneInst(Instruction &inst);
+    std::unique_ptr<Terminator> cloneTerminator(Terminator &terminator);
+  };
+  struct InlineResult {
+    BasicBlock *exitBlock;
+    Operand returnValue;
   };
 
+  inline static std::size_t blockCounter = 0;
   inline static std::size_t inlineCounter = 0;
-
+  inline static constexpr std::size_t maxInlineInsts = 22;
   CallGraph callGraph;
 
-  static constexpr std::size_t maxInlineInsts = 20;
-
+  static bool isInlineSupportedType(const TypeModule &type);
+  static bool isInlineSupportedInst(const Instruction &inst);
   bool canInline(const FunctionModule &callee) const;
-
   bool shouldInline(const FunctionModule &callee) const;
-
   FunctionModule *getInlineTarget(FunctionModule *caller,
                                   const CallInst &call) const;
 
-  static bool isInlineSupportedType(const TypeModule &type) {
-    return type.kind == LLVMTypeKind::I32 || type.kind == LLVMTypeKind::I8 ||
-           type.kind == LLVMTypeKind::I1;
-  }
-
-  static bool isInlineSupportedInst(const Instruction &inst) {
-    return dynamic_cast<const BinaryInst *>(&inst) ||
-           dynamic_cast<const ICmpInst *>(&inst) ||
-           dynamic_cast<const CastInst *>(&inst);
-  }
-
-public:
-  explicit FunctionInliner(IRModules &modules) : callGraph(modules) {}
-
-private:
-  Operand inlineCall(const FunctionModule &callee, const CallInst &call,
-                     std::vector<std::unique_ptr<Instruction>> &newInsts);
-
+  InlineResult inlineCall(FunctionModule &caller, FunctionModule &callee,
+                          const CallInst &call, BasicBlock *currentBlock);
   bool inlineCalls(FunctionModule *caller);
-
-public:
-  bool run();
 };

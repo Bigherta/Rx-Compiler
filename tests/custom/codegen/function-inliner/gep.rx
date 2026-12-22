@@ -1,0 +1,22 @@
+// CHECK-LABEL: define void @main(
+// CHECK-NOT: call ptr @edit(
+// CHECK: }
+
+struct Grid { bias: i32, rows: [[i32; 3]; 2] }
+
+fn edit(grid: &mut Grid, row: usize, col: usize) -> &mut i32 {
+    let bias = grid.bias;
+    let cell = &mut grid.rows[row][col + 1usize];
+    *cell += bias;
+    cell
+}
+
+fn main() {
+    let mut g = Grid { bias: 5, rows: [[11, 12, 13], [21, 22, 23]] };
+    let row = get_i32() as usize;
+    let col = get_i32() as usize;
+    *edit(&mut g, row, col) += 100;
+    println_i32(*edit(&mut g, 0, 1));
+    println_i32(g.rows[1][2]);
+    println_i32(g.rows[1][1]);
+}

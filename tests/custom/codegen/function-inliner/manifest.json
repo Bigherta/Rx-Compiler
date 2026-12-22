@@ -1,0 +1,51 @@
+[
+  {
+    "source": "pointer-return.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Return the second reference through nested calls, then use it as a store address.",
+    "io": [{"input": null, "output": "pointer-return.out"}]
+  },
+  {
+    "source": "load-store.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Preserve ordered scalar writes, adjacent bytes and a pointer store with an unused return.",
+    "io": [{"input": null, "output": "load-store.out"}]
+  },
+  {
+    "source": "gep.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Remap nested GEPs, computed indices and returned addresses at two different call sites.",
+    "io": [{"input": "gep.in", "output": "gep.out"}]
+  },
+  {
+    "source": "inline-mem2reg.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Promote the inlined accumulator alongside existing loop phis, including zero iterations.",
+    "io": [{"input": null, "output": "inline-mem2reg.out"}]
+  },
+  {
+    "source": "escaped-pointer.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Only the slot passed to a remaining call must stay in memory after inlining.",
+    "io": [{"input": null, "output": "escaped-pointer.out"}]
+  },
+  {
+    "source": "recursive.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Keep direct and mutual recursion while inlining a nonrecursive leaf with side effects.",
+    "io": [{"input": null, "output": "recursive.out"}]
+  },
+  {
+    "source": "inline-threshold.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Inline 22 ordinary instructions and retain the call with 23, excluding the terminator.",
+    "io": [{"input": null, "output": "inline-threshold.out"}]
+  }
+]

@@ -7,5 +7,14 @@
     "io": [
       { "input": "global.in", "output": "global.out" }
     ]
+  },
+  {
+    "source": "memory.rx",
+    "stage": "optimization",
+    "compilation_success": true,
+    "description": "Check repeated loads and writebacks, aliased array stores, calls, sibling branches, joins and loop backedges.",
+    "io": [
+      { "input": null, "output": "memory.out" }
+    ]
   }
 ]

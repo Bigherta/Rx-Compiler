@@ -1,19 +1,22 @@
 fn subject() -> i32 {
-let mut v = Vec::<i32>::new();
-    let mut round: i32 = 0;
-    while round < 20 {
+    let mut v = Vec::<usize>::new();
+    let mut round = 0usize;
+    while round < 20usize {
         if !v.is_empty() { return 2; }
-        let mut i: i32 = 0;
-        while i < 33 { v.push(round * 100 + i); i += 1; }
-        i = 0;
-        while i < 33 {
-            if v.remove(0) != round * 100 + i { return 3; }
-            i += 1;
+        let mut i = 0usize;
+        while i < 40usize {
+            v.push(round * 100usize + v.len());
+            i += 1usize;
         }
-        round += 1;
+        i = 0usize;
+        while i < 40usize {
+            if v.remove(0) != round * 100usize + i { return 3; }
+            i += 1usize;
+        }
+        round += 1usize;
     }
     if v.len() == 0usize { 1 } else { 4 }
 }
 fn main() {
-println_i32(subject());
+    println_i32(subject());
 }
