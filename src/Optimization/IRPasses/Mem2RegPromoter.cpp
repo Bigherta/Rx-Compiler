@@ -86,7 +86,7 @@ Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function,
       slotMap.try_emplace(alloca->ptrSSA.SSAName, alloca);
     }
   }
-  for (auto &[name, block] : function->basicBlocks) {
+  for (auto &[_, block] : function->basicBlocks) {
     if (block.get() == function->entry) {
       continue;
     }
@@ -106,7 +106,7 @@ Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function,
   SlotChecker checker(slotMap);
   function->accept(&checker);
   std::vector<std::unique_ptr<Instruction>> moved;
-  for (auto &[name, block] : function->basicBlocks) {
+  for (auto &[_, block] : function->basicBlocks) {
     if (block.get() == function->entry) {
       continue;
     }
@@ -188,7 +188,7 @@ Mem2RegPromoter::Mem2RegPromoter(FunctionModule *function,
     SSAReplacer replacer(replacements);
     function->accept(&replacer);
   }
-  for (auto &[name, block] : function->basicBlocks) {
+  for (auto &[_, block] : function->basicBlocks) {
     std::erase_if(block->insts, [&](const auto &inst) {
       return toErase.contains(inst.get());
     });

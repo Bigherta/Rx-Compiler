@@ -1,12 +1,17 @@
 // CHECK-LABEL: define i32 @sum(
 // CHECK-NOT: alloca
-// CHECK-NOT: call i32 @advance(
-// CHECK-COUNT-3: = phi i32
+// CHECK-NOT: call i32 @{{advance|adjust}}(
+// CHECK-COUNT-5: = phi i32
 // CHECK-NOT: alloca
-// CHECK-NOT: call i32 @advance(
+// CHECK-NOT: call i32 @{{advance|adjust}}(
 // CHECK: }
 
 fn advance(state: &mut i32, by: i32) -> i32 { *state += by; *state }
+
+fn adjust(state: &mut i32, x: i32) -> i32 {
+    if x < 0 { *state -= 2; } else { *state += 3; }
+    *state
+}
 
 fn sum(n: i32) -> i32 {
     let mut state = 2;
@@ -15,6 +20,9 @@ fn sum(n: i32) -> i32 {
     while i < n {
         i += 1;
         score += advance(&mut state, i);
+        // Both calls split the loop body. The second exit owns the backedge.
+        let t = adjust(&mut state, i - 2);
+        score += adjust(&mut state, t - 4);
     }
     score * 100 + state
 }

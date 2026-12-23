@@ -18,7 +18,7 @@ public:
   std::any visitStructModule(StructModule *) override { return {}; }
 
   std::any visitFunctionModule(FunctionModule *function) override {
-    for (const auto &[name, block] : function->basicBlocks) {
+    for (const auto &[_, block] : function->basicBlocks) {
       block->accept(this);
     }
     return {};

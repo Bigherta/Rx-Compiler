@@ -1,0 +1,45 @@
+// Only reduce with a runtime bound should remain, even inside a loop.
+// CHECK-LABEL: define void @main(
+// CHECK-NOT: call i32 @{{id|reduce|repeat_add}}(
+// CHECK: call i32 @reduce(i32 %
+// CHECK-NOT: call i32 @{{id|reduce|repeat_add}}(
+// CHECK: }
+
+fn id(x: i32) -> i32 { x }
+
+fn reduce(n: i32) -> i32 {
+    let mut i = 0;
+    let mut sum = 0;
+    while i < n {
+        sum += i;
+        i += 1;
+    }
+    sum
+}
+
+// Same loop shape, but step only participates in arithmetic.
+fn repeat_add(n: i32, step: i32) -> i32 {
+    let mut i = 0;
+    let mut sum = 0;
+    while i < n {
+        sum += step;
+        i += 1;
+    }
+    sum
+}
+
+fn main() {
+    let n = get_i32();
+    let bound = id(5);
+    println_i32(reduce(3));
+    println_i32(reduce(id(id(4))));
+    if n > 0 {
+        println_i32(reduce(bound));
+    }
+    let mut i = 0;
+    while i < 2 {
+        println_i32(reduce(id(n + i)));
+        i += 1;
+    }
+    println_i32(repeat_add(n, n));
+}

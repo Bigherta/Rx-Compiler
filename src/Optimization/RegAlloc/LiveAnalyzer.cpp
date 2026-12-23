@@ -55,7 +55,7 @@ LiveAnalyzer::LiveAnalyzer(FunctionModule &function) {
   if (function.entry) {
     // Compute the reverse postorder of reachable blocks.
     std::unordered_map<BasicBlock *, bool> visited;
-    for (auto &[name, block] : function.basicBlocks) {
+    for (auto &[_, block] : function.basicBlocks) {
       visited.emplace(block.get(), false);
     }
     auto dfs = [&visited, &order = reversePostOrder](this auto &&self,
@@ -105,7 +105,7 @@ LiveAnalyzer::LiveAnalyzer(FunctionModule &function) {
       if (data.def)
         recordDef(*data.def, blockInfo[block.get()]);
     };
-    for (auto &[name, block] : function.basicBlocks) {
+    for (auto &[_, block] : function.basicBlocks) {
       for (auto &phi : block->phis) {
         instInfo[phi.get()].def.emplace(phi->resultSSA.SSAName);
         markStackOnlyIfAggregate(phi->resultSSA, *phi->type);

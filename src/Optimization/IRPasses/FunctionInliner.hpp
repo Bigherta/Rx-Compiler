@@ -19,6 +19,7 @@ private:
     std::unordered_map<std::string, Operand> valueMap;
     std::unique_ptr<Instruction> cloned;
     std::unique_ptr<Terminator> clonedTerminator;
+    std::unique_ptr<PhiInst> clonedPhi;
     std::size_t inlineId;
     std::size_t ssaCounter = 0;
 
@@ -58,8 +59,10 @@ private:
     std::any visitGEPInst(GEPInst *) override;
     std::any visitBrInst(BrInst *) override;
     std::any visitCondBrInst(CondBrInst *) override;
+    std::any visitPhiInst(PhiInst *) override;
     std::unique_ptr<Instruction> cloneInst(Instruction &inst);
     std::unique_ptr<Terminator> cloneTerminator(Terminator &terminator);
+    std::unique_ptr<PhiInst> clonePhi(PhiInst &inst);
   };
   struct InlineResult {
     BasicBlock *exitBlock;
@@ -68,15 +71,22 @@ private:
 
   inline static std::size_t blockCounter = 0;
   inline static std::size_t inlineCounter = 0;
+  inline static constexpr std::size_t maxInlineBlocks = 8;
   inline static constexpr std::size_t maxInlineInsts = 22;
   CallGraph callGraph;
 
+  static bool isSimpleLoop(const FunctionModule &fn);
+  static bool hasSimpleParameterUses(const FunctionModule &fn);
   static bool isInlineSupportedType(const TypeModule &type);
   static bool isInlineSupportedInst(const Instruction &inst);
   bool canInline(const FunctionModule &callee) const;
-  bool shouldInline(const FunctionModule &callee) const;
-  FunctionModule *getInlineTarget(FunctionModule *caller,
-                                  const CallInst &call) const;
+  struct InlineCost {
+    std::size_t instructions = 0;
+    bool lowBenefitLoop = false;
+  };
+  static InlineCost estimateCost(const FunctionModule &callee);
+  bool shouldInline(const InlineCost &cost, const CallInst &call,
+                    bool smallWrapper) const;
 
   InlineResult inlineCall(FunctionModule &caller, FunctionModule &callee,
                           const CallInst &call, BasicBlock *currentBlock);

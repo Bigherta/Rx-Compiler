@@ -1,6 +1,6 @@
 # 自定义汇编后端测试
 
-本目录有 **47 个用例**，采用 `tests/official/codegen` 的清单格式：`manifest.json` 为每份 `.rx`
+本目录有 **49 个用例**，采用 `tests/official/codegen` 的清单格式：`manifest.json` 为每份 `.rx`
 指定输入和预期输出，无输入时使用 `"input": null`。测试用本项目的后端生成
 RV32IM 汇编，在 REIMU 中运行，并逐字节比较标准输出。
 
@@ -33,12 +33,14 @@ make test FILTER=custom:codegen:function-inliner
 make test-inliner 'BUILD=cp vendor/runtime/runtime.s {runtime}'
 ```
 
-两条命令都用 7 个程序检查 IR 和汇编的运行结果。第二条复用已构建的编译器，
+两条命令都用 9 个程序检查 IR 和汇编的运行结果。第二条复用已构建的编译器，
 还会在 IR 阶段运行 `FileCheck-22`，读取 `.rx` 中的 `CHECK` 注释。
 可用 `FILECHECK=/path/to/FileCheck` 指定工具。普通 `make test` 无需安装 FileCheck。
 
 - `pointer-return`、`load-store`、`gep` 检查引用返回、访存次序、指针写入、相邻字节和动态下标。
+- `inline-immediate` 检查连续内联和跨块传递后能否识别立即数，并对比循环结构相同、形参用途不同的调用。
 - `inline-mem2reg`、`escaped-pointer` 检查内联后循环 φ 的生成，以及仍传给其他函数的栈槽。
+- `inline-returns` 检查单返回点的循环内联，以及在调用者的循环回边上合并多个返回值。
 - `recursive` 检查自递归和互递归调用边，并用三个不同的增量确认 `tick` 在各调用点内联。
   `inline-threshold` 用同一地址上的连续更新构造
   22 和 23 条普通指令（不含终结指令），要求前者内联、后者保留。调整内联阈值时应同步更新该用例。

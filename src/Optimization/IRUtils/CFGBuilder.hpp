@@ -10,7 +10,7 @@ public:
   CFGBuilder(FunctionModule &function) {
     if (function.entry) {
       std::unordered_map<BasicBlock *, bool> visited;
-      for (auto &[name, block] : function.basicBlocks) {
+      for (auto &[_, block] : function.basicBlocks) {
         visited.emplace(block.get(), false);
         block->successors.clear();
         block->predecessors.clear();

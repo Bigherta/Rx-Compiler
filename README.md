@@ -76,7 +76,7 @@ make test VERBOSE=true
 | --- | ---: | --- |
 | [`semantic/`](tests/custom/semantic/) | 30 | 语义拒绝、借用权限、方法解析、内建项遮蔽 |
 | [`ir/`](tests/custom/ir/README.md) | 27 | 求值顺序、复杂控制流、聚合类型与容器边界 |
-| [`codegen/`](tests/custom/codegen/README.md) | 47 | 函数内联、寄存器压力、深递归、栈帧与立即数边界 |
+| [`codegen/`](tests/custom/codegen/README.md) | 49 | 函数内联、寄存器压力、深递归、栈帧与立即数边界 |
 | [`optimization/`](tests/custom/optimization/) | 4 | 分支融合、控制流清理、公共子表达式消除和内存读写优化，记录 REIMU cycles |
 
 `make test FILTER=custom` 会运行全部自定义清单用例，并为每个 `codegen` 用例自动派生一项 IR 测试。`FILTER` 选目录，`STAGE` 选执行阶段：
@@ -90,7 +90,7 @@ make test FILTER=custom STAGE=ir
 make test FILTER=custom:optimization
 ```
 
-`make test-inliner` 运行 7 个内联用例的 IR 和汇编测试，额外使用 `FileCheck-22`
+`make test-inliner` 运行 9 个内联用例的 IR 和汇编测试，额外使用 `FileCheck-22`
 检查调用是否保留、循环 φ 和地址逃逸。普通 `make test FILTER=custom:codegen:function-inliner`
 只比较运行结果。详见[内联测试说明](tests/custom/codegen/README.md#函数内联)。
 

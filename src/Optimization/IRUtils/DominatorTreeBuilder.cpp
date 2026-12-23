@@ -5,7 +5,7 @@
 DominatorTreeBuilder::DominatorTreeBuilder(FunctionModule &function) {
   if (function.entry) {
     std::unordered_map<BasicBlock *, bool> visited;
-    for (auto &[name, block] : function.basicBlocks) {
+    for (auto &[_, block] : function.basicBlocks) {
       visited.emplace(block.get(), false);
     }
     auto &order = reversePostOrder;

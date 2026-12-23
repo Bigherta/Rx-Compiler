@@ -18,7 +18,7 @@ public:
   explicit TailRecursionEliminator(FunctionModule &function) {
     auto *header = function.entry;
     std::vector<TailCall> sites;
-    for (const auto &[name, block] : function.basicBlocks) {
+    for (const auto &[_, block] : function.basicBlocks) {
       auto *ret = dynamic_cast<ReturnInst *>(block->terminator.get());
       if (!ret || block->insts.empty()) {
         continue;
@@ -34,7 +34,7 @@ public:
     }
 
     std::size_t callCount = 0;
-    for (const auto &[name, block] : function.basicBlocks) {
+    for (const auto &[_, block] : function.basicBlocks) {
       for (const auto &inst : block->insts) {
         // Skip functions that allocate stack space with alloca.
         if (dynamic_cast<AllocaInst *>(inst.get())) {

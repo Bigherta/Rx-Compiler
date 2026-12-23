@@ -13,7 +13,7 @@ CallGraph::CallGraph(IRModules &modules) : modules(&modules) {
 void CallGraph::buildCallGraph() {
   for (const auto &function : modules->functions) {
     auto &callInfo = nodes[function.get()];
-    for (const auto &[name, block] : function->basicBlocks) {
+    for (const auto &[_, block] : function->basicBlocks) {
       for (const auto &inst : block->insts) {
         if (auto *call = dynamic_cast<CallInst *>(inst.get())) {
           callInfo.callees.insert(functionByName.at(call->calleeName));

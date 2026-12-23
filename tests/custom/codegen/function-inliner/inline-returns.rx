@@ -1,0 +1,30 @@
+// CHECK-LABEL: define void @main(
+// CHECK-NOT: call i32 @{{count|pair|classify}}(
+// CHECK: = phi i32 [ {{.*}} ], [ {{.*}} ], [ {{.*}} ]
+// CHECK-NOT: call i32 @{{count|pair|classify}}(
+// CHECK: }
+
+fn count(n: i32) -> i32 {
+    let mut i = 0;
+    while i < n { i += 1; }
+    i
+}
+
+// Two inlined loops give seven blocks. Extra single-return exits would give nine.
+fn pair(n: i32) -> i32 { count(n) + count(n + 1) }
+
+fn classify(x: i32) -> i32 {
+    if x < 0 { return -x; }
+    if x == 0 { return 100; }
+    x + 10
+}
+
+fn main() {
+    let mut i = -2;
+    let mut total = 0;
+    while i < 3 {
+        total += pair(i) + classify(i);
+        println_i32(total);
+        i += 1;
+    }
+}

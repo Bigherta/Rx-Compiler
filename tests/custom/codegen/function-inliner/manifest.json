@@ -21,11 +21,25 @@
     "io": [{"input": "gep.in", "output": "gep.out"}]
   },
   {
+    "source": "inline-immediate.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Recognize constant loop bounds exposed by chained and dominating calls while retaining a dynamic bound.",
+    "io": [{"input": "inline-immediate.in", "output": "inline-immediate.out"}]
+  },
+  {
     "source": "inline-mem2reg.rx",
     "stage": "codegen",
     "compilation_success": true,
     "description": "Promote the inlined accumulator alongside existing loop phis, including zero iterations.",
     "io": [{"input": null, "output": "inline-mem2reg.out"}]
+  },
+  {
+    "source": "inline-returns.rx",
+    "stage": "codegen",
+    "compilation_success": true,
+    "description": "Keep two single-return loops small enough to inline and merge three return values on the caller's loop backedge.",
+    "io": [{"input": null, "output": "inline-returns.out"}]
   },
   {
     "source": "escaped-pointer.rx",

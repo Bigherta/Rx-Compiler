@@ -95,7 +95,7 @@ public:
       // scavenge a register on RV32. Keeping a frame pointer avoids this.
       out << " \"frame-pointer\"=\"all\" {\n";
       module->entry->accept(this);
-      for (const auto &[name, block] : module->basicBlocks) {
+      for (const auto &[_, block] : module->basicBlocks) {
         if (block.get() != module->entry) {
           block->accept(this);
         }

@@ -219,7 +219,7 @@ public:
       }
       if (!aggregate && result.kind != LLVMTypeKind::Void) {
         std::array<std::size_t, 32> frequency{};
-        for (const auto &[name, block] : function->basicBlocks) {
+        for (const auto &[_, block] : function->basicBlocks) {
           auto *ret = dynamic_cast<ReturnInst *>(block->terminator.get());
           if (!ret || !ret->returnValue) {
             continue;
