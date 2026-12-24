@@ -1,6 +1,7 @@
 #include "FunctionInliner.hpp"
 #include "CFGBuilder.hpp"
 #include "IRGenerator.hpp"
+#include "SROAOptimizer.hpp"
 #include "SSAReplacer.hpp"
 #include <algorithm>
 #include <memory>
@@ -10,7 +11,8 @@
 #include <variant>
 #include <vector>
 
-FunctionInliner::FunctionInliner(IRModules &modules) : callGraph(modules) {}
+FunctionInliner::FunctionInliner(IRModules &modules)
+    : modules(modules), callGraph(modules) {}
 
 // With a single conditional branch in a reachable CFG, a second predecessor
 // of the branch block implies a backedge.
@@ -53,18 +55,42 @@ bool FunctionInliner::hasSimpleParameterUses(const FunctionModule &fn) {
   return remaining.empty();
 }
 
-bool FunctionInliner::isInlineSupportedType(const TypeModule &type) {
-  return type.kind == LLVMTypeKind::I32 || type.kind == LLVMTypeKind::I8 ||
-         type.kind == LLVMTypeKind::I1 || type.kind == LLVMTypeKind::Ptr;
+bool FunctionInliner::isInlineSupportedType(const TypeModule &type) const {
+  if (type.kind == LLVMTypeKind::I32 || type.kind == LLVMTypeKind::I8 ||
+      type.kind == LLVMTypeKind::I1 || type.kind == LLVMTypeKind::Ptr)
+    return true;
+  if (type.kind == LLVMTypeKind::Struct) {
+    return SROAOptimizer::isStructEligible(
+        modules.structModuleMap.at(type.structName.value()));
+  }
+  return false;
 }
 
-bool FunctionInliner::isInlineSupportedInst(const Instruction &inst) {
-  return dynamic_cast<const BinaryInst *>(&inst) ||
-         dynamic_cast<const ICmpInst *>(&inst) ||
-         dynamic_cast<const CastInst *>(&inst) ||
-         dynamic_cast<const StoreInst *>(&inst) ||
-         dynamic_cast<const LoadInst *>(&inst) ||
-         dynamic_cast<const GEPInst *>(&inst);
+bool FunctionInliner::isInlineSupportedInst(const Instruction &inst) const {
+  if (dynamic_cast<const BinaryInst *>(&inst) ||
+      dynamic_cast<const ICmpInst *>(&inst) ||
+      dynamic_cast<const CastInst *>(&inst) ||
+      dynamic_cast<const StoreInst *>(&inst) ||
+      dynamic_cast<const LoadInst *>(&inst) ||
+      dynamic_cast<const GEPInst *>(&inst))
+    return true;
+  if (auto *aggregateOp = dynamic_cast<const InsertValueInst *>(&inst)) {
+    if (aggregateOp->indexOfElements.size() != 1)
+      return false;
+    if (aggregateOp->aggregateType->kind != LLVMTypeKind::Struct)
+      return false;
+    return SROAOptimizer::isStructEligible(modules.structModuleMap.at(
+        aggregateOp->aggregateType->structName.value()));
+  }
+  if (auto *aggregateOp = dynamic_cast<const ExtractValueInst *>(&inst)) {
+    if (aggregateOp->indexOfElements.size() != 1)
+      return false;
+    if (aggregateOp->aggregateType->kind != LLVMTypeKind::Struct)
+      return false;
+    return SROAOptimizer::isStructEligible(modules.structModuleMap.at(
+        aggregateOp->aggregateType->structName.value()));
+  }
+  return false;
 }
 
 bool FunctionInliner::canInline(const FunctionModule &callee) const {
@@ -104,8 +130,16 @@ bool FunctionInliner::canInline(const FunctionModule &callee) const {
 FunctionInliner::InlineCost
 FunctionInliner::estimateCost(const FunctionModule &callee) {
   InlineCost cost;
-  for (const auto &[_, block] : callee.basicBlocks)
+  for (const auto &[_, block] : callee.basicBlocks) {
     cost.instructions += block->insts.size();
+    if (!cost.hasAggregateOps) {
+      cost.hasAggregateOps =
+          std::ranges::any_of(block->insts, [](const auto &inst) {
+            return dynamic_cast<const InsertValueInst *>(inst.get()) ||
+                   dynamic_cast<const ExtractValueInst *>(inst.get());
+          });
+    }
+  }
   cost.lowBenefitLoop = cost.instructions <= maxInlineInsts &&
                         isSimpleLoop(callee) && hasSimpleParameterUses(callee);
   return cost;
@@ -140,14 +174,14 @@ Operand FunctionInliner::InlineContext::replace(const Operand &operand) const {
   return operand;
 }
 
-Operand::SSA FunctionInliner::InlineContext::replaceAddress(
-    const Operand::SSA &address) const {
-  if (valueMap.contains(address.SSAName)) {
-    if (auto *ssa =
-            std::get_if<Operand::SSA>(&valueMap.at(address.SSAName).operand))
-      return *ssa;
+Operand::SSA
+FunctionInliner::InlineContext::replaceSSA(const Operand::SSA &ssa) const {
+  if (valueMap.contains(ssa.SSAName)) {
+    if (auto *replacement =
+            std::get_if<Operand::SSA>(&valueMap.at(ssa.SSAName).operand))
+      return *replacement;
   }
-  return address;
+  return ssa;
 }
 
 void FunctionInliner::InlineContext::defineSSA(const Operand::SSA &oldSSA) {
@@ -166,12 +200,12 @@ void FunctionInliner::InlineContext::defineBlock(BasicBlock &oldBlock,
 
 FunctionInliner::InlineContext::prepareScanner::prepareScanner(
     InlineContext *ctx, FunctionModule *caller)
-    : context(ctx), caller(caller) {}
+    : owner(ctx), caller(caller) {}
 
 std::any FunctionInliner::InlineContext::prepareScanner::visitBasicBlock(
     BasicBlock *block) {
-  if (!context->blockMap.contains(block)) {
-    context->defineBlock(*block, *caller);
+  if (!owner->blockMap.contains(block)) {
+    owner->defineBlock(*block, *caller);
   }
   for (auto &phi : block->phis) {
     phi->accept(this);
@@ -184,37 +218,49 @@ std::any FunctionInliner::InlineContext::prepareScanner::visitBasicBlock(
 
 std::any FunctionInliner::InlineContext::prepareScanner::visitBinaryInst(
     BinaryInst *inst) {
-  context->defineSSA(inst->resultPtr);
+  owner->defineSSA(inst->resultPtr);
   return {};
 }
 
 std::any
 FunctionInliner::InlineContext::prepareScanner::visitICmpInst(ICmpInst *inst) {
-  context->defineSSA(inst->resultPtr);
+  owner->defineSSA(inst->resultPtr);
   return {};
 }
 
 std::any
 FunctionInliner::InlineContext::prepareScanner::visitCastInst(CastInst *inst) {
-  context->defineSSA(inst->resultPtr);
+  owner->defineSSA(inst->resultPtr);
   return {};
 }
 
 std::any
 FunctionInliner::InlineContext::prepareScanner::visitLoadInst(LoadInst *inst) {
-  context->defineSSA(inst->resultSSA);
+  owner->defineSSA(inst->resultSSA);
   return {};
 }
 
 std::any
 FunctionInliner::InlineContext::prepareScanner::visitGEPInst(GEPInst *inst) {
-  context->defineSSA(inst->resultPtr);
+  owner->defineSSA(inst->resultPtr);
   return {};
 }
 
 std::any
 FunctionInliner::InlineContext::prepareScanner::visitPhiInst(PhiInst *inst) {
-  context->defineSSA(inst->resultSSA);
+  owner->defineSSA(inst->resultSSA);
+  return {};
+}
+
+std::any FunctionInliner::InlineContext::prepareScanner::visitInsertValueInst(
+    InsertValueInst *inst) {
+  owner->defineSSA(inst->resultPtr);
+  return {};
+}
+
+std::any FunctionInliner::InlineContext::prepareScanner::visitExtractValueInst(
+    ExtractValueInst *inst) {
+  owner->defineSSA(inst->resultPtr);
   return {};
 }
 
@@ -229,7 +275,7 @@ void FunctionInliner::InlineContext::prepare(FunctionModule &caller,
 std::any FunctionInliner::InlineContext::visitBinaryInst(BinaryInst *inst) {
   auto left = replace(inst->leftChild);
   auto right = replace(inst->rightChild);
-  auto result = valueMap.at(inst->resultPtr.SSAName);
+  auto &result = valueMap.at(inst->resultPtr.SSAName);
   cloned = std::make_unique<BinaryInst>(
       inst->opKind, std::make_unique<TypeModule>(*inst->type), left, right,
       result);
@@ -239,7 +285,7 @@ std::any FunctionInliner::InlineContext::visitBinaryInst(BinaryInst *inst) {
 std::any FunctionInliner::InlineContext::visitICmpInst(ICmpInst *inst) {
   auto left = replace(inst->leftChild);
   auto right = replace(inst->rightChild);
-  auto result = valueMap.at(inst->resultPtr.SSAName);
+  auto &result = valueMap.at(inst->resultPtr.SSAName);
   cloned = std::make_unique<ICmpInst>(
       inst->opKind, std::make_unique<TypeModule>(*inst->cmpType), left, right,
       result);
@@ -248,7 +294,7 @@ std::any FunctionInliner::InlineContext::visitICmpInst(ICmpInst *inst) {
 
 std::any FunctionInliner::InlineContext::visitCastInst(CastInst *inst) {
   auto object = replace(inst->castObj);
-  auto result = valueMap.at(inst->resultPtr.SSAName);
+  auto &result = valueMap.at(inst->resultPtr.SSAName);
   cloned = std::make_unique<CastInst>(
       inst->opKind, std::make_unique<TypeModule>(*inst->fromType),
       std::make_unique<TypeModule>(*inst->toType), object, result);
@@ -256,15 +302,15 @@ std::any FunctionInliner::InlineContext::visitCastInst(CastInst *inst) {
 }
 
 std::any FunctionInliner::InlineContext::visitLoadInst(LoadInst *inst) {
-  auto ptr = replaceAddress(inst->ptrSSA);
-  auto result = valueMap.at(inst->resultSSA.SSAName);
+  auto ptr = replaceSSA(inst->ptrSSA);
+  auto &result = valueMap.at(inst->resultSSA.SSAName);
   cloned = std::make_unique<LoadInst>(
       std::make_unique<TypeModule>(*inst->loadType), ptr, result);
   return {};
 }
 
 std::any FunctionInliner::InlineContext::visitStoreInst(StoreInst *inst) {
-  auto ptr = replaceAddress(inst->ptrSSA);
+  auto ptr = replaceSSA(inst->ptrSSA);
   auto value = replace(inst->storeValue);
   cloned = std::make_unique<StoreInst>(
       std::make_unique<TypeModule>(*inst->storeType), value, ptr);
@@ -272,12 +318,12 @@ std::any FunctionInliner::InlineContext::visitStoreInst(StoreInst *inst) {
 }
 
 std::any FunctionInliner::InlineContext::visitGEPInst(GEPInst *inst) {
-  auto initial = replaceAddress(inst->initialPtr);
+  auto initial = replaceSSA(inst->initialPtr);
   std::vector<Operand> indices;
   indices.reserve(inst->indexOfElements.size());
   for (const auto &index : inst->indexOfElements)
     indices.emplace_back(replace(index));
-  auto result = valueMap.at(inst->resultPtr.SSAName);
+  auto &result = valueMap.at(inst->resultPtr.SSAName);
   cloned = std::make_unique<GEPInst>(
       result, std::make_unique<TypeModule>(*inst->getObjType), initial,
       std::move(indices));
@@ -296,7 +342,7 @@ std::any FunctionInliner::InlineContext::visitCondBrInst(CondBrInst *inst) {
 }
 
 std::any FunctionInliner::InlineContext::visitPhiInst(PhiInst *inst) {
-  auto result = valueMap.at(inst->resultSSA.SSAName);
+  auto &result = valueMap.at(inst->resultSSA.SSAName);
   std::vector<std::pair<Operand, BasicBlock *>> clonedIncoming;
   clonedIncoming.reserve(inst->incoming.size());
   for (auto &[operand, block] : inst->incoming) {
@@ -306,6 +352,29 @@ std::any FunctionInliner::InlineContext::visitPhiInst(PhiInst *inst) {
   clonedPhi = std::make_unique<PhiInst>(
       result, std::make_unique<TypeModule>(*inst->type),
       std::move(clonedIncoming));
+  return {};
+}
+
+std::any
+FunctionInliner::InlineContext::visitInsertValueInst(InsertValueInst *inst) {
+  auto &result = valueMap.at(inst->resultPtr.SSAName);
+  auto indices = inst->indexOfElements;
+  cloned = std::make_unique<InsertValueInst>(
+      result, std::make_unique<TypeModule>(*inst->aggregateType),
+      replaceSSA(inst->aggregatePtr),
+      std::make_unique<TypeModule>(*inst->newElementType),
+      replace(inst->newElementValue), std::move(indices));
+  return {};
+}
+
+std::any
+FunctionInliner::InlineContext::visitExtractValueInst(ExtractValueInst *inst) {
+  auto &result = valueMap.at(inst->resultPtr.SSAName);
+  auto indices = inst->indexOfElements;
+  cloned = std::make_unique<ExtractValueInst>(
+      std::make_unique<TypeModule>(*inst->extractType), result,
+      std::make_unique<TypeModule>(*inst->aggregateType),
+      replaceSSA(inst->aggregateValue), std::move(indices));
   return {};
 }
 
@@ -371,6 +440,11 @@ FunctionInliner::inlineCall(FunctionModule &caller, FunctionModule &callee,
 }
 
 bool FunctionInliner::inlineCalls(FunctionModule *caller) {
+  const auto &node = callGraph.nodes.at(caller);
+  const bool recursiveCaller =
+      node.callees.contains(caller) ||
+      callGraph.components.at(node.componentId).size() > 1;
+
   // Leaving a call in a small wrapper can prevent its own inlining.
   const bool smallWrapper = isInlineSupportedType(*caller->returnType) &&
                             caller->basicBlocks.size() <= maxInlineBlocks;
@@ -379,10 +453,13 @@ bool FunctionInliner::inlineCalls(FunctionModule *caller) {
   // costs for this caller, but decide separately for each call site.
   std::unordered_map<FunctionModule *, InlineCost> costs;
   bool needsImmediateCheck = false;
-  for (auto *callee : callGraph.nodes.at(caller).callees) {
+  for (auto *callee : node.callees) {
     if (callGraph.sameSCC(caller, callee) || !canInline(*callee))
       continue;
     auto cost = estimateCost(*callee);
+    // Aggregate temporaries that survive SROA cost stack space at every depth.
+    if (recursiveCaller && cost.hasAggregateOps)
+      continue;
     needsImmediateCheck |= !smallWrapper && cost.lowBenefitLoop;
     costs.emplace(callee, cost);
   }

@@ -14,6 +14,7 @@ public:
   bool run();
 
 private:
+  IRModules &modules;
   struct InlineContext : public IRBaseVisitor {
     std::unordered_map<BasicBlock *, BasicBlock *> blockMap;
     std::unordered_map<std::string, Operand> valueMap;
@@ -26,7 +27,7 @@ private:
     InlineContext(const FunctionModule &callee, const CallInst &call,
                   std::size_t inlineId);
     Operand replace(const Operand &operand) const;
-    Operand::SSA replaceAddress(const Operand::SSA &address) const;
+    Operand::SSA replaceSSA(const Operand::SSA &ssa) const;
     BasicBlock *replaceBlock(BasicBlock *oldBlock) const {
       if (blockMap.contains(oldBlock)) {
         return blockMap.at(oldBlock);
@@ -37,7 +38,7 @@ private:
     void defineBlock(BasicBlock &oldBlock, FunctionModule &caller);
 
     struct prepareScanner : public IRBaseVisitor {
-      InlineContext *context;
+      InlineContext *owner;
       FunctionModule *caller;
       prepareScanner(InlineContext *ctx, FunctionModule *caller);
       std::any visitBasicBlock(BasicBlock *) override;
@@ -47,6 +48,8 @@ private:
       std::any visitLoadInst(LoadInst *) override;
       std::any visitGEPInst(GEPInst *) override;
       std::any visitPhiInst(PhiInst *) override;
+      std::any visitInsertValueInst(InsertValueInst *) override;
+      std::any visitExtractValueInst(ExtractValueInst *) override;
     };
 
     void prepare(FunctionModule &caller, FunctionModule &callee,
@@ -59,6 +62,8 @@ private:
     std::any visitGEPInst(GEPInst *) override;
     std::any visitBrInst(BrInst *) override;
     std::any visitCondBrInst(CondBrInst *) override;
+    std::any visitInsertValueInst(InsertValueInst *) override;
+    std::any visitExtractValueInst(ExtractValueInst *) override;
     std::any visitPhiInst(PhiInst *) override;
     std::unique_ptr<Instruction> cloneInst(Instruction &inst);
     std::unique_ptr<Terminator> cloneTerminator(Terminator &terminator);
@@ -77,12 +82,13 @@ private:
 
   static bool isSimpleLoop(const FunctionModule &fn);
   static bool hasSimpleParameterUses(const FunctionModule &fn);
-  static bool isInlineSupportedType(const TypeModule &type);
-  static bool isInlineSupportedInst(const Instruction &inst);
+  bool isInlineSupportedType(const TypeModule &type) const;
+  bool isInlineSupportedInst(const Instruction &inst) const;
   bool canInline(const FunctionModule &callee) const;
   struct InlineCost {
     std::size_t instructions = 0;
     bool lowBenefitLoop = false;
+    bool hasAggregateOps = false;
   };
   static InlineCost estimateCost(const FunctionModule &callee);
   bool shouldInline(const InlineCost &cost, const CallInst &call,

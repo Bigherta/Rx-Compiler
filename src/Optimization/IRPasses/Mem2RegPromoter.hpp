@@ -47,13 +47,9 @@ public:
   std::any visitPhiInst(PhiInst *) override;
   std::any visitLoadInst(LoadInst *) override;
   std::any visitStoreInst(StoreInst *) override;
-  std::any visitBinaryInst(BinaryInst *) override;
   std::any visitICmpInst(ICmpInst *) override;
-  std::any visitCastInst(CastInst *) override;
   std::any visitCallInst(CallInst *) override;
   std::any visitGEPInst(GEPInst *) override;
   std::any visitInsertValueInst(InsertValueInst *) override;
-  std::any visitExtractValueInst(ExtractValueInst *) override;
-  std::any visitCondBrInst(CondBrInst *) override;
   std::any visitReturnInst(ReturnInst *) override;
 };

@@ -16,6 +16,7 @@
 #include "ReplaceOptimizer.hpp"
 #include "RxLexer.h"
 #include "RxParser.h"
+#include "SROAOptimizer.hpp"
 #include "SemanticAnalyzer.hpp"
 #include "SymbolCollector.hpp"
 #include "TailRecursionEliminator.hpp"
@@ -30,8 +31,10 @@ void runScalarPasses(IRModules &modules) {
 
   for (auto &function : modules.functions) {
     CFGBuilder cfg(*function);
+    SROAOptimizer sroa(modules, *function);
     DominatorTreeBuilder domTree(*function);
     Mem2RegPromoter mem2reg(function.get(), domTree);
+    AggregateSimplifier aggregateSimplifier(modules, *function);
     CSEOptimizer cse(*function, domTree);
   }
 

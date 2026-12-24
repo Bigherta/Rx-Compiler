@@ -245,20 +245,9 @@ std::any SlotChecker::visitStoreInst(StoreInst *inst) {
   return {};
 }
 
-std::any SlotChecker::visitBinaryInst(BinaryInst *inst) {
-  checkEligibility(inst->leftChild);
-  checkEligibility(inst->rightChild);
-  return {};
-}
-
 std::any SlotChecker::visitICmpInst(ICmpInst *inst) {
   checkEligibility(inst->leftChild);
   checkEligibility(inst->rightChild);
-  return {};
-}
-
-std::any SlotChecker::visitCastInst(CastInst *inst) {
-  checkEligibility(inst->castObj);
   return {};
 }
 
@@ -271,25 +260,11 @@ std::any SlotChecker::visitCallInst(CallInst *inst) {
 
 std::any SlotChecker::visitGEPInst(GEPInst *inst) {
   checkEligibility(inst->initialPtr);
-  for (const auto &operand : inst->indexOfElements) {
-    checkEligibility(operand);
-  }
   return {};
 }
 
 std::any SlotChecker::visitInsertValueInst(InsertValueInst *inst) {
-  checkEligibility(inst->aggregatePtr);
   checkEligibility(inst->newElementValue);
-  return {};
-}
-
-std::any SlotChecker::visitExtractValueInst(ExtractValueInst *inst) {
-  checkEligibility(inst->aggregateValue);
-  return {};
-}
-
-std::any SlotChecker::visitCondBrInst(CondBrInst *inst) {
-  checkEligibility(inst->cond);
   return {};
 }
 

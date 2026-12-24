@@ -94,6 +94,8 @@ add_executable(rx_compiler main.cpp
   Optimization/IRUtils/CallGraphBuilder.cpp
   Optimization/IRPasses/FunctionInliner.hpp
   Optimization/IRPasses/FunctionInliner.cpp
+  Optimization/IRPasses/SROAOptimizer.hpp
+  Optimization/IRPasses/SROAOptimizer.cpp
 )
 target_include_directories(rx_compiler PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/IR"

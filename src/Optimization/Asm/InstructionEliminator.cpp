@@ -1,7 +1,10 @@
 #include "InstructionEliminator.hpp"
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <unordered_map>
+#include <utility>
 
 InstInfo InstructionEliminator::getInstInfo(RV32IM_Inst *inst) {
   InstInfo info;
@@ -377,14 +380,74 @@ bool InstructionEliminator::fallThroughEliminate(RV32IM_Function &function) {
 
 std::any
 InstructionEliminator::visitRV32_IMFunction(RV32IM_Function *function) {
+  auto cacheStackReloads = [this](InstList &insts) {
+    using Reloads = std::vector<std::pair<std::size_t, Register>>;
+    std::vector<Reloads> runs, selected;
+    std::unordered_map<int, std::size_t> active;
+    auto finishSegment = [&] {
+      auto best = std::ranges::max_element(runs, {}, &Reloads::size);
+      if (best != runs.end() && best->size() >= 2)
+        selected.push_back(std::move(*best));
+      active.clear();
+      runs.clear();
+    };
+
+    for (std::size_t i = 0; i < insts.size(); ++i) {
+      auto *inst = insts[i].get();
+      auto info = getInstInfo(inst);
+      if (info.uses.contains(Register::t2) || info.defs.contains(Register::t2))
+        return;
+      if (auto *load = dynamic_cast<RV32IM_LwInst *>(inst);
+          load && load->rs1 == Register::sp && load->imm % 4 == 0 &&
+          (load->rd == Register::t0 || load->rd == Register::t1)) {
+        auto [slot, inserted] = active.try_emplace(load->imm, runs.size());
+        if (inserted)
+          runs.emplace_back();
+        runs[slot->second].emplace_back(i, load->rd);
+      } else if (auto *store = dynamic_cast<RV32IM_SwInst *>(inst);
+                 store && store->rs1 == Register::sp && store->imm % 4 == 0) {
+        // End just this word's run; earlier reads still compete for t2.
+        active.erase(store->imm);
+      } else if (info.isBarrier || info.isBranch ||
+                 info.defs.contains(Register::sp) ||
+                 dynamic_cast<RV32IM_S_Inst *>(inst)) {
+        finishSegment();
+      }
+    }
+    finishSegment();
+    if (selected.empty())
+      return;
+
+    // Keep each load's destination until forwardOperands can fold the copy.
+    InstList out;
+    out.reserve(insts.size() + selected.size());
+    std::size_t next = 0;
+    for (const auto &run : selected) {
+      while (next < run.front().first)
+        out.push_back(std::move(insts[next++]));
+      auto *load = static_cast<RV32IM_LwInst *>(insts[next].get());
+      load->rd = Register::t2;
+      out.push_back(std::move(insts[next]));
+      for (auto [i, rd] : run)
+        insts[i] = std::make_unique<RV32IM_MvInst>(rd, Register::t2);
+    }
+    while (next < insts.size())
+      out.push_back(std::move(insts[next++]));
+    insts.swap(out);
+  };
+
+  auto deadOnEdge = findDeadOnEdge(*function);
+  if (deadOnEdge.contains(Register::t2))
+    for (auto &block : function->blocks)
+      cacheStackReloads(block->insts);
   while (true) {
-    auto deadOnEdge = findDeadOnEdge(*function);
     bool changed = eliminate(function->insts);
     for (auto &block : function->blocks)
       changed |= eliminate(block->insts, deadOnEdge);
     changed |= fallThroughEliminate(*function);
     if (!changed)
       break;
+    deadOnEdge = findDeadOnEdge(*function);
   }
   return {};
 }
