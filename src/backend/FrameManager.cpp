@@ -211,19 +211,8 @@ std::any FrameManager::visitBasicBlock(BasicBlock *node) {
     if (icmp && icmp->hasSingleUse &&
         icmp->cmpType->kind == LLVMTypeKind::I32 &&
         cond->cond == Operand(icmp->resultPtr)) {
-      switch (icmp->opKind) {
-      case ICmpOperator::Eq:
-      case ICmpOperator::Ne:
-      case ICmpOperator::Slt:
-      case ICmpOperator::Sge:
-      case ICmpOperator::Sgt:
-      case ICmpOperator::Sle:
         lastIcmp = icmp;
         branchComparisonTable.emplace(node, icmp);
-        break;
-      default:
-        break;
-      }
     }
   }
   for (const auto &phi : node->phis) {

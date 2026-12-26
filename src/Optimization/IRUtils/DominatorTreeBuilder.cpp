@@ -2,7 +2,7 @@
 #include "IRGenerator.hpp"
 #include <algorithm>
 
-DominatorTreeBuilder::DominatorTreeBuilder(FunctionModule &function) {
+DominatorTreeBuilder::DominatorTreeBuilder(FunctionModule &function){
   if (function.entry) {
     std::unordered_map<BasicBlock *, bool> visited;
     for (auto &[_, block] : function.basicBlocks) {

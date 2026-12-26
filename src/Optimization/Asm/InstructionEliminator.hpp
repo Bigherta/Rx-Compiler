@@ -18,33 +18,35 @@ struct InstInfo {
 
 class InstructionEliminator : public AsmBaseVisitor {
 private:
-  using InstList = std::vector<std::unique_ptr<RV32IM_Inst>>;
-
   InstInfo getInstInfo(RV32IM_Inst *inst);
   RegisterSet findDeadOnEdge(const RV32IM_Function &function);
 
   // Entry i contains registers known to be dead after instruction i.
-  std::vector<RegisterSet> analyzeDeadRegs(const InstList &insts,
-                                           RegisterSet deadOnEdge);
+  std::vector<RegisterSet>
+  analyzeDeadRegs(const std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+                  RegisterSet deadOnEdge);
 
-  bool eliminate(InstList &insts, RegisterSet deadOnEdge = {});
+  bool eliminate(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+                 RegisterSet deadOnEdge = {});
 
-  bool calculateWithRegEliminate(InstList &insts,
-                                 const std::vector<RegisterSet> &deadAfter);
-  bool calculateWithImmEliminate(InstList &insts,
-                                 const std::vector<RegisterSet> &deadAfter);
+  bool
+  calculateWithRegEliminate(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+                            const std::vector<RegisterSet> &deadAfter);
+  bool
+  calculateWithImmEliminate(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+                            const std::vector<RegisterSet> &deadAfter);
 
-  bool loadEliminate(InstList &insts,
+  bool loadEliminate(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
                      const std::vector<RegisterSet> &deadAfter);
-  bool loadImmEliminate(InstList &insts,
+  bool loadImmEliminate(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
                         const std::vector<RegisterSet> &deadAfter);
 
-  bool mulImmEliminate(InstList &insts,
+  bool mulImmEliminate(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
                        const std::vector<RegisterSet> &deadAfter);
-  bool forwardOperands(InstList &insts,
+  bool forwardOperands(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
                        const std::vector<RegisterSet> &deadAfter);
 
-  bool selfCopyEliminate(InstList &insts);
+  bool selfCopyEliminate(std::vector<std::unique_ptr<RV32IM_Inst>> &insts);
   bool fallThroughEliminate(RV32IM_Function &function);
 
 public:

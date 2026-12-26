@@ -1554,8 +1554,26 @@ std::any CodeGenerator::visitCondBrInst(CondBrInst *inst) {
           Register::t1, Register::t0, truePhiTransferName));
       break;
     }
-    default:
+    case ICmpOperator::Ugt: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BltuInst>(
+          Register::t1, Register::t0, truePhiTransferName));
       break;
+    }
+    case ICmpOperator::Uge: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BgeuInst>(
+          Register::t0, Register::t1, truePhiTransferName));
+      break;
+    }
+    case ICmpOperator::Ult: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BltuInst>(
+          Register::t0, Register::t1, truePhiTransferName));
+      break;
+    }
+    case ICmpOperator::Ule: {
+      currentBlock->insts.emplace_back(std::make_unique<RV32IM_BgeuInst>(
+          Register::t1, Register::t0, truePhiTransferName));
+      break;
+    }
     }
     currentBlock->insts.emplace_back(
         std::make_unique<RV32IM_JInst>(falsePhiTransferName));

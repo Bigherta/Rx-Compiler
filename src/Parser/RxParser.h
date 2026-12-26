@@ -3073,5 +3073,6 @@ public:
   static void initialize();
 
 private:
+  CrateContext* crateImpl();
 };
 

@@ -6,11 +6,14 @@
 #include "CSEOptimizer.hpp"
 #include "CodeGenerator.hpp"
 #include "DCEOptimizer.hpp"
+#include "DefCollector.hpp"
 #include "DominatorTreeBuilder.hpp"
 #include "FunctionInliner.hpp"
 #include "IRGenerator.hpp"
 #include "IRPrinter.hpp"
 #include "InstructionEliminator.hpp"
+#include "LICMOptimizer.hpp"
+#include "LoopAnalysis.hpp"
 #include "Mem2RegPromoter.hpp"
 #include "RegisterManager.hpp"
 #include "ReplaceOptimizer.hpp"
@@ -186,7 +189,20 @@ int main(int argc, char **argv) {
   }
 
   for (auto &function : modules.functions) {
+    if (!function->entry)
+      continue;
     TailRecursionEliminator tre(*function);
+    DominatorTreeBuilder domTree(*function);
+    LoopAnalysis loopAnalysis(domTree);
+    if (loopAnalysis.loops.empty())
+      continue;
+    DefCollector defCollector(*function);
+    LICMOptimizer licm(*function, domTree, loopAnalysis, defCollector);
+    if (licm.run()) {
+      CSEOptimizer cse(*function, domTree);
+      DCEOptimizer dceOptimizer;
+      dceOptimizer.visitFunctionModule(function.get());
+    }
   }
 
   if (emitIR) {

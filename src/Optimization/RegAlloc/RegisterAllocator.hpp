@@ -51,7 +51,7 @@ public:
     std::set<std::pair<int, std::string>> assigned;
     struct Conflict {
       const LiveInterval *owner = nullptr;
-      unsigned count = 0;
+      std::size_t count = 0;
     };
     std::array<Conflict, 32> conflicts{};
     auto conflictFor = [&](Register reg) -> Conflict & {
@@ -90,8 +90,13 @@ public:
     auto spillAtInterval = [&](LiveInterval &current) {
       int position = current.startPoint();
       auto priority = [&](const LiveInterval &interval) {
-        return std::pair{interval.nextUseAtOrAfter(position),
-                         interval.endPoint()};
+        double length = 0;
+        for (const auto &range : interval.liveRanges)
+          length += range.endPoint - range.startPoint;
+        double accesses = 1.0 + interval.usePositions.size();
+        return std::pair{length / (accesses * accesses),
+                         std::pair{interval.nextUseAtOrAfter(position),
+                                   interval.endPoint()}};
       };
       auto victim = assigned.end();
       auto worst = priority(current);

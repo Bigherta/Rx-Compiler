@@ -1,0 +1,12 @@
+[
+  {
+    "source": "branch-chain.rx",
+    "stage": "optimization",
+    "compilation_success": true,
+    "description": "Hoist and merge a dependent expression from both branches while preserving computations before and after the loop.",
+    "io": [
+      { "input": "odd.in", "output": "odd.out" },
+      { "input": "zero.in", "output": "zero.out" }
+    ]
+  }
+]

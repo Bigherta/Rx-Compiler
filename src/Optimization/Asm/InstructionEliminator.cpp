@@ -3,6 +3,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <unordered_map>
 #include <utility>
 
@@ -63,25 +64,35 @@ InstructionEliminator::findDeadOnEdge(const RV32IM_Function &function) {
   return scratch;
 }
 
-std::vector<RegisterSet>
-InstructionEliminator::analyzeDeadRegs(const InstList &insts,
-                                       RegisterSet deadOnEdge) {
+std::vector<RegisterSet> InstructionEliminator::analyzeDeadRegs(
+    const std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+    RegisterSet deadOnEdge) {
   std::vector<RegisterSet> deadAfter(insts.size());
   RegisterSet dead = deadOnEdge;
   for (std::size_t i = insts.size(); i-- > 0;) {
-    auto info = getInstInfo(insts[i].get());
+    auto *inst = insts[i].get();
+    auto info = getInstInfo(inst);
     if (info.isBranch)
       dead &= deadOnEdge; // Dead on both the taken and fall-through paths.
-    else if (info.isBarrier)
-      dead = dynamic_cast<RV32IM_JInst *>(insts[i].get()) ? deadOnEdge
-                                                          : RegisterSet{};
+    else if (info.isBarrier) {
+      if (dynamic_cast<RV32IM_JInst *>(inst))
+        dead = deadOnEdge;
+      else if (dynamic_cast<RV32IM_CallInst *>(inst) ||
+               dynamic_cast<RV32IM_RetInst *>(inst)) {
+        // Only t0 among the reserved temporaries can carry a return value.
+        dead &= deadOnEdge;
+        dead.erase(Register::t0);
+      } else
+        dead = {};
+    }
     deadAfter[i] = dead;
     dead = (dead | info.defs) - info.uses;
   }
   return deadAfter;
 }
 
-bool InstructionEliminator::eliminate(InstList &insts, RegisterSet deadOnEdge) {
+bool InstructionEliminator::eliminate(
+    std::vector<std::unique_ptr<RV32IM_Inst>> &insts, RegisterSet deadOnEdge) {
   bool changed = false;
   // In the emitted bnez/beqz pair, reaching the second test proves it true.
   if (insts.size() >= 2) {
@@ -108,7 +119,8 @@ bool InstructionEliminator::eliminate(InstList &insts, RegisterSet deadOnEdge) {
 }
 
 bool InstructionEliminator::calculateWithRegEliminate(
-    InstList &insts, const std::vector<RegisterSet> &deadAfter) {
+    std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+    const std::vector<RegisterSet> &deadAfter) {
   bool changed = false;
   for (std::size_t i = 0; i + 3 < insts.size(); ++i) {
     auto *firstCopy = dynamic_cast<RV32IM_MvInst *>(insts[i].get());
@@ -145,7 +157,8 @@ bool InstructionEliminator::calculateWithRegEliminate(
 }
 
 bool InstructionEliminator::calculateWithImmEliminate(
-    InstList &insts, const std::vector<RegisterSet> &deadAfter) {
+    std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+    const std::vector<RegisterSet> &deadAfter) {
   bool changed = false;
   for (std::size_t i = 0; i + 2 < insts.size(); ++i) {
     auto *inputCopy = dynamic_cast<RV32IM_MvInst *>(insts[i].get());
@@ -174,7 +187,8 @@ bool InstructionEliminator::calculateWithImmEliminate(
 }
 
 bool InstructionEliminator::loadEliminate(
-    InstList &insts, const std::vector<RegisterSet> &deadAfter) {
+    std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+    const std::vector<RegisterSet> &deadAfter) {
   bool changed = false;
   for (std::size_t i = 0; i + 1 < insts.size(); ++i) {
     auto *load = dynamic_cast<RV32IM_LwInst *>(insts[i].get());
@@ -193,7 +207,8 @@ bool InstructionEliminator::loadEliminate(
 }
 
 bool InstructionEliminator::loadImmEliminate(
-    InstList &insts, const std::vector<RegisterSet> &deadAfter) {
+    std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+    const std::vector<RegisterSet> &deadAfter) {
   bool changed = false;
   for (std::size_t i = 0; i + 1 < insts.size(); ++i) {
     auto *constant = dynamic_cast<RV32IM_LiInst *>(insts[i].get());
@@ -213,7 +228,8 @@ bool InstructionEliminator::loadImmEliminate(
 }
 
 bool InstructionEliminator::mulImmEliminate(
-    InstList &insts, const std::vector<RegisterSet> &deadAfter) {
+    std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+    const std::vector<RegisterSet> &deadAfter) {
   bool changed = false;
   for (std::size_t i = 1; i < insts.size(); ++i) {
     auto *multiply = dynamic_cast<RV32IM_MulInst *>(insts[i].get());
@@ -228,12 +244,14 @@ bool InstructionEliminator::mulImmEliminate(
     Register result = multiply->rd;
     if (factor->rd != result && !deadAfter[i].contains(factor->rd))
       continue;
-    // Constant GEP index and stride: compute the low RV32 word directly.
-    auto multiplier = static_cast<std::uint32_t>(factor->imm);
-    auto *indexLoad =
-        i >= 2 ? dynamic_cast<RV32IM_LiInst *>(insts[i - 2].get()) : nullptr;
-    if (indexLoad && indexLoad->rd == input && input != Register::zero &&
-        (input == result || deadAfter[i].contains(input))) {
+    const auto multiplier = static_cast<std::uint32_t>(factor->imm);
+    auto *inputDef = i >= 2 ? insts[i - 2].get() : nullptr;
+    const bool canDropInput = input != Register::zero &&
+                              (input == result || deadAfter[i].contains(input));
+    std::unique_ptr<RV32IM_Inst> shift;
+    if (auto *indexLoad = dynamic_cast<RV32IM_LiInst *>(inputDef);
+        indexLoad && indexLoad->rd == input && canDropInput) {
+      // Constant GEP index and stride: compute the low RV32 word directly.
       auto product = static_cast<std::uint32_t>(indexLoad->imm) * multiplier;
       insts[i] = std::make_unique<RV32IM_LiInst>(
           result, static_cast<std::int32_t>(product));
@@ -246,16 +264,34 @@ bool InstructionEliminator::mulImmEliminate(
       insts[i] = std::make_unique<RV32IM_SlliInst>(
           input, std::countr_zero(multiplier), result);
     } else {
-      continue;
+      const bool add = std::has_single_bit(multiplier - 1u);
+      const auto power = add ? multiplier - 1u : multiplier + 1u;
+      if (!std::has_single_bit(power))
+        continue;
+
+      // Reuse the factor register so both instructions can read the original x.
+      const Register shifted = factor->rd;
+      if (auto *copy = dynamic_cast<RV32IM_MvInst *>(inputDef);
+          copy && copy->rd == input && copy->rs != shifted && canDropInput) {
+        input = copy->rs;
+        insts[i - 2].reset();
+      }
+      shift = std::make_unique<RV32IM_SlliInst>(input, std::countr_zero(power),
+                                                shifted);
+      if (add)
+        insts[i] = std::make_unique<RV32IM_AddInst>(shifted, input, result);
+      else
+        insts[i] = std::make_unique<RV32IM_SubInst>(shifted, input, result);
     }
-    insts[i - 1].reset();
+    insts[i - 1] = std::move(shift);
     changed = true;
   }
   return changed;
 }
 
 bool InstructionEliminator::forwardOperands(
-    InstList &insts, const std::vector<RegisterSet> &deadAfter) {
+    std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+    const std::vector<RegisterSet> &deadAfter) {
   bool changed = false;
   for (std::size_t i = 0; i + 1 < insts.size(); ++i) {
     Register temporary;
@@ -308,7 +344,8 @@ bool InstructionEliminator::forwardOperands(
   return changed;
 }
 
-bool InstructionEliminator::selfCopyEliminate(InstList &insts) {
+bool InstructionEliminator::selfCopyEliminate(
+    std::vector<std::unique_ptr<RV32IM_Inst>> &insts) {
   bool changed = false;
   for (auto &inst : insts)
     if (auto *copy = dynamic_cast<RV32IM_MvInst *>(inst.get());
@@ -380,12 +417,11 @@ bool InstructionEliminator::fallThroughEliminate(RV32IM_Function &function) {
 
 std::any
 InstructionEliminator::visitRV32_IMFunction(RV32IM_Function *function) {
-  auto cacheStackReloads = [this](InstList &insts) {
-    using Reloads = std::vector<std::pair<std::size_t, Register>>;
-    std::vector<Reloads> runs, selected;
+  auto cacheStackReloads = [this](auto &insts) {
+    std::vector<std::vector<std::pair<std::size_t, Register>>> runs, selected;
     std::unordered_map<int, std::size_t> active;
     auto finishSegment = [&] {
-      auto best = std::ranges::max_element(runs, {}, &Reloads::size);
+      auto best = std::ranges::max_element(runs, {}, std::ranges::size);
       if (best != runs.end() && best->size() >= 2)
         selected.push_back(std::move(*best));
       active.clear();
@@ -419,7 +455,7 @@ InstructionEliminator::visitRV32_IMFunction(RV32IM_Function *function) {
       return;
 
     // Keep each load's destination until forwardOperands can fold the copy.
-    InstList out;
+    std::vector<std::unique_ptr<RV32IM_Inst>> out;
     out.reserve(insts.size() + selected.size());
     std::size_t next = 0;
     for (const auto &run : selected) {

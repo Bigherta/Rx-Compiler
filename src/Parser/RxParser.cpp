@@ -6,6 +6,9 @@
 #include "RxParserVisitor.h"
 
 #include "RxParser.h"
+#include "RxPrediction.hpp"
+#include <memory>
+#include <typeinfo>
 
 
 using namespace antlrcpp;
@@ -876,6 +879,43 @@ std::any RxParser::CrateContext::accept(tree::ParseTreeVisitor *visitor) {
 }
 
 RxParser::CrateContext* RxParser::crate() {
+  // Local hook around the generated rule. Leave other entry points, custom
+  // simulators, error strategies and parse listeners on their original path.
+  auto *tokens = dynamic_cast<CommonTokenStream *>(_input);
+  const auto *strategy = _errHandler.get();
+  if (!tokens || _ctx || _matchedEOF || _syntaxErrors ||
+      !_parseListeners.empty() ||
+      typeid(*_interpreter) != typeid(atn::ParserATNSimulator) ||
+      typeid(*strategy) != typeid(DefaultErrorStrategy))
+    return crateImpl();
+
+  auto *original = getInterpreter<atn::ParserATNSimulator>();
+  RxPrediction predictor(*this, *original);
+  if (original->getPredictionMode() != atn::PredictionMode::LL ||
+      tokens->LT(-1) || !predictor.indexTokens(*tokens))
+    return crateImpl();
+
+  try {
+    auto handler =
+        std::exchange(_errHandler, std::make_shared<BailErrorStrategy>());
+    auto listeners =
+        std::exchange(getErrorListenerDispatch(), ProxyErrorListener{});
+    // setInterpreter deletes the old simulator. Temporarily borrow the local
+    // one instead and restore the original before retrying or returning.
+    _interpreter = &predictor;
+    auto restore = finally([&] {
+      _interpreter = original;
+      _errHandler = std::move(handler);
+      getErrorListenerDispatch() = std::move(listeners);
+    });
+    return crateImpl();
+  } catch (const ParseCancellationException &) {
+    reset(); // Discard the partial tree and rewind the same token stream.
+    return crateImpl();
+  }
+}
+
+RxParser::CrateContext* RxParser::crateImpl() {
   CrateContext *_localctx = _tracker.createInstance<CrateContext>(_ctx, getState());
   enterRule(_localctx, 0, RxParser::RuleCrate);
   size_t _la = 0;
