@@ -77,7 +77,7 @@ make test VERBOSE=true
 | [`semantic/`](tests/custom/semantic/) | 30 | 语义拒绝、借用权限、方法解析、内建项遮蔽 |
 | [`ir/`](tests/custom/ir/README.md) | 27 | 求值顺序、复杂控制流、聚合类型与容器边界 |
 | [`codegen/`](tests/custom/codegen/README.md) | 49 | 函数内联、寄存器压力、深递归、栈帧与立即数边界 |
-| [`optimization/`](tests/custom/optimization/) | 4 | 分支融合、控制流清理、公共子表达式消除和内存读写优化，记录 REIMU cycles |
+| [`optimization/`](tests/custom/optimization/) | 6 | 分支融合、控制流清理、公共子表达式消除、内存读写优化和循环不变量外提，记录 REIMU cycles |
 
 `make test FILTER=custom` 会运行全部自定义清单用例，并为每个 `codegen` 用例自动派生一项 IR 测试。`FILTER` 选目录，`STAGE` 选执行阶段：
 
@@ -94,12 +94,15 @@ make test FILTER=custom:optimization
 检查调用是否保留、循环 φ 和地址逃逸。普通 `make test FILTER=custom:codegen:function-inliner`
 只比较运行结果。详见[内联测试说明](tests/custom/codegen/README.md#函数内联)。
 
-`make test FILTER=custom:optimization:cse` 检查运行结果并记录 cycles。要确认 `double_at`
-优化后只保留一次读取和一次写入，可额外检查生成的 IR：
+`make test FILTER=custom:optimization` 检查运行结果并记录 cycles。可额外用 FileCheck
+确认 `double_at` 只保留一次读取和一次写入，以及 `accumulate` 能复用 `a[0]`、将
+`a[1]` 的读取移到循环前，并在写入 `a[j]` 后重新读取 `a[3]`：
 
 ```sh
 ./target/oj-build/src/rx_compiler --emit-ir tests/custom/optimization/cse/memory.rx -o target/cse-memory.ll
 FileCheck-22 tests/custom/optimization/cse/memory.rx --input-file=target/cse-memory.ll
+./target/oj-build/src/rx_compiler --emit-ir tests/custom/optimization/licm/array-subobjects.rx -o target/array-subobjects.ll
+FileCheck-22 tests/custom/optimization/licm/array-subobjects.rx --input-file=target/array-subobjects.ll
 ```
 
 本机没有系统 ANTLR 时，可用仓库自带的版本构建，再让测试运行器复制产品运行时：

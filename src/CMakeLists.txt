@@ -102,6 +102,7 @@ add_executable(rx_compiler main.cpp
   Optimization/IRPasses/LICMOptimizer.cpp
   Optimization/IRUtils/DefCollector.hpp
   Optimization/IRUtils/DefCollector.cpp
+  Optimization/IRUtils/AliasAnalysis.hpp
 )
 target_include_directories(rx_compiler PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/IR"

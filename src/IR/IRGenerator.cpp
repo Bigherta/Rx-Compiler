@@ -51,6 +51,15 @@ TypeModule &TypeModule::operator=(const TypeModule &other) {
   return *(this);
 }
 
+bool TypeModule::operator==(const TypeModule &other) const {
+  if (kind != other.kind || isSigned != other.isSigned ||
+      length != other.length || structName != other.structName) {
+    return false;
+  }
+  return innerType && other.innerType ? *innerType == *other.innerType
+                                      : innerType == other.innerType;
+}
+
 TypeModule TypeModule::lowerType(const Type *typePtr, bool isReturnType) {
   switch (typePtr->kind) {
   case TypeKind::I32: {
@@ -208,8 +217,9 @@ AllocaInst::AllocaInst(const Operand::SSA &ptr,
     : ptrSSA(ptr), allocaType(std::move(type)) {}
 
 LoadInst::LoadInst(std::unique_ptr<TypeModule> &&type, const Operand::SSA &ptr,
-                   const Operand::SSA &result)
-    : loadType(std::move(type)), ptrSSA(ptr), resultSSA(result) {}
+                   const Operand::SSA &result, bool resultIsHeap)
+    : loadType(std::move(type)), ptrSSA(ptr), resultSSA(result),
+      resultIsHeap(resultIsHeap) {}
 
 StoreInst::StoreInst(std::unique_ptr<TypeModule> &&type, const Operand &operand,
                      const Operand::SSA &ptr)
@@ -889,9 +899,9 @@ std::any IRGenerator::visitBinaryExpr(BinaryExprNode *node) {
   case BinaryOperator::BitOr: {
     auto type = std::make_unique<TypeModule>(
         TypeModule::lowerType(&node->semantic->adjustedType, false));
-    currentBlock->insts.emplace_back(std::make_unique<BinaryInst>(
-        BinaryIntegerOperator::Or, std::move(type), *leftOperand,
-        *rightOperand, valueSSA));
+    currentBlock->insts.emplace_back(
+        std::make_unique<BinaryInst>(BinaryIntegerOperator::Or, std::move(type),
+                                     *leftOperand, *rightOperand, valueSSA));
     return std::optional<Operand>{Operand(valueSSA)};
   }
   case BinaryOperator::BitXor: {
@@ -1766,7 +1776,8 @@ std::any IRGenerator::visitIndexExpr(IndexExprNode *node) {
         std::vector<Operand>{Operand(0), Operand(0)}));
     auto dataPtrSSA = guard.makeSSA(SSAType::Addr);
     currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-        std::make_unique<TypeModule>(LLVMTypeKind::Ptr), ptrSSA, dataPtrSSA));
+        std::make_unique<TypeModule>(LLVMTypeKind::Ptr), ptrSSA, dataPtrSSA,
+        true));
     auto resultSSA = guard.makeSSA(SSAType::Addr);
     auto innerType = std::make_unique<TypeModule>(TypeModule::lowerType(
         node->arrayExpr->semantic->adjustedType.elementType.get(), false));
@@ -2169,7 +2180,8 @@ Operand::SSA IRGenerator::emitVecPtr(const Operand::SSA &self) {
                                 std::vector<Operand>{Operand(0), Operand(0)}));
   auto valueSSA = guard.makeSSA(SSAType::Value);
   currentBlock->insts.emplace_back(std::make_unique<LoadInst>(
-      std::make_unique<TypeModule>(LLVMTypeKind::Ptr), addrSSA, valueSSA));
+      std::make_unique<TypeModule>(LLVMTypeKind::Ptr), addrSSA, valueSSA,
+      true));
   return valueSSA;
 }
 

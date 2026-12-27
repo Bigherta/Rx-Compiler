@@ -5,14 +5,8 @@ const Operand::SSA *DefCollector::getDefinition(Instruction *inst) {
   auto result = inst->accept(this);
   return result.has_value() ? std::any_cast<Operand::SSA *>(result) : nullptr;
 }
-
-BasicBlock *DefCollector::getDefBlock(const Operand::SSA &ssa) const {
-  auto it = defBlock.find(ssa.SSAName);
-  return it == defBlock.end() ? nullptr : it->second;
-}
-
 void DefCollector::updateDefBlock(const Operand::SSA &ssa, BasicBlock *block) {
-  defBlock.at(ssa.SSAName) = block;
+  definitions.at(ssa.SSAName).block = block;
 }
 
 std::any DefCollector::visitPhiInst(PhiInst *inst) { return &inst->resultSSA; }
@@ -54,11 +48,11 @@ std::any DefCollector::visitExtractValueInst(ExtractValueInst *inst) {
 }
 
 std::any DefCollector::visitFunctionModule(FunctionModule *function) {
-  defBlock.clear();
+  definitions.clear();
   if (!function->entry)
     return {};
   for (const auto &[_, ssa] : function->paramTypes) {
-    defBlock.emplace(ssa.SSAName, function->entry);
+    definitions.emplace(ssa.SSAName, DefInfo{function->entry, nullptr});
   }
   return IRBaseVisitor::visitFunctionModule(function);
 }
@@ -66,11 +60,11 @@ std::any DefCollector::visitFunctionModule(FunctionModule *function) {
 std::any DefCollector::visitBasicBlock(BasicBlock *block) {
   for (const auto &phi : block->phis) {
     const auto *ssa = getDefinition(phi.get());
-    defBlock.emplace(ssa->SSAName, block);
+    definitions.emplace(ssa->SSAName, DefInfo{block, phi.get()});
   }
   for (const auto &inst : block->insts) {
     if (const auto *ssa = getDefinition(inst.get()))
-      defBlock.emplace(ssa->SSAName, block);
+      definitions.emplace(ssa->SSAName, DefInfo{block, inst.get()});
   }
   return {};
 }

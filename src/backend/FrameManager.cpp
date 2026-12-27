@@ -2,6 +2,7 @@
 #include "IRGenerator.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <variant>
 
 FrameManager::FrameManager(const RegisterManager &registerManager)
     : modules(registerManager.modules), registerManager(registerManager) {}
@@ -208,11 +209,20 @@ std::any FrameManager::visitBasicBlock(BasicBlock *node) {
   if (auto *cond = dynamic_cast<CondBrInst *>(node->terminator.get());
       cond && !node->insts.empty()) {
     auto *icmp = dynamic_cast<ICmpInst *>(node->insts.back().get());
-    if (icmp && icmp->hasSingleUse &&
-        icmp->cmpType->kind == LLVMTypeKind::I32 &&
-        cond->cond == Operand(icmp->resultPtr)) {
+    if (icmp && icmp->hasSingleUse && cond->cond == Operand(icmp->resultPtr)) {
+      auto isZero = [](const Operand &operand) {
+        auto *imm = std::get_if<Operand::Immediate>(&operand.operand);
+        return imm && imm->getValue() == 0;
+      };
+      const bool isByteZeroTest =
+          icmp->cmpType->kind == LLVMTypeKind::I8 &&
+          (icmp->opKind == ICmpOperator::Eq ||
+           icmp->opKind == ICmpOperator::Ne) &&
+          (isZero(icmp->leftChild) || isZero(icmp->rightChild));
+      if (icmp->cmpType->kind == LLVMTypeKind::I32 || isByteZeroTest) {
         lastIcmp = icmp;
         branchComparisonTable.emplace(node, icmp);
+      }
     }
   }
   for (const auto &phi : node->phis) {

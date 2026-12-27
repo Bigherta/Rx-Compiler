@@ -304,8 +304,9 @@ std::any FunctionInliner::InlineContext::visitCastInst(CastInst *inst) {
 std::any FunctionInliner::InlineContext::visitLoadInst(LoadInst *inst) {
   auto ptr = replaceSSA(inst->ptrSSA);
   auto &result = valueMap.at(inst->resultSSA.SSAName);
-  cloned = std::make_unique<LoadInst>(
-      std::make_unique<TypeModule>(*inst->loadType), ptr, result);
+  cloned =
+      std::make_unique<LoadInst>(std::make_unique<TypeModule>(*inst->loadType),
+                                 ptr, result, inst->resultIsHeap);
   return {};
 }
 

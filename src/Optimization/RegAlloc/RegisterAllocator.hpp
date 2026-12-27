@@ -94,7 +94,7 @@ public:
         for (const auto &range : interval.liveRanges)
           length += range.endPoint - range.startPoint;
         double accesses = 1.0 + interval.usePositions.size();
-        return std::pair{length / (accesses * accesses),
+        return std::pair{length / (accesses * accesses * accesses),
                          std::pair{interval.nextUseAtOrAfter(position),
                                    interval.endPoint()}};
       };

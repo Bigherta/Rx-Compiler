@@ -1,4 +1,5 @@
 #pragma once
+#include "DefCollector.hpp"
 #include "IRGenerator.hpp"
 #include <cstddef>
 #include <functional>
@@ -12,7 +13,8 @@ class CSEOptimizer {
 public:
   // Reuse dominating expressions after scalar promotion. The CFG is unchanged.
   CSEOptimizer(FunctionModule &function,
-               const DominatorTreeBuilder &dominatorTree);
+               const DominatorTreeBuilder &dominatorTree,
+               DefCollector &collector);
 
 private:
   struct Expression {
@@ -34,7 +36,6 @@ private:
     Expression expression;
   };
 
-  static bool sameType(const TypeModule *leftType, const TypeModule *rightType);
   static std::optional<Candidate> getExpression(const Instruction *instruction);
 
   static bool isCommutative(BinaryIntegerOperator operatorKind) {

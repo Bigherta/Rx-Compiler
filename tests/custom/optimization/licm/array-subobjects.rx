@@ -1,0 +1,31 @@
+// CHECK-LABEL: define i32 @accumulate(
+// CHECK: [[FIRST:%[^ ]+]] = load i32, ptr
+// CHECK: store i32 5, ptr [[LAST:%[^ ]+]]
+// CHECK: add i32 [[FIRST]], [[FIRST]]
+// CHECK-NOT: br label
+// CHECK: [[STEP:%[^ ]+]] = getelementptr [4 x i32], ptr {{%[^,]+}}, i32 0, i32 1
+// CHECK-NOT: br label
+// CHECK: load i32, ptr [[STEP]]
+// CHECK: br label
+// CHECK: store i32 1, ptr
+// CHECK: load i32, ptr [[LAST]]
+// CHECK: ret i32
+fn accumulate(a: &mut [i32; 4], n: i32, j: usize) -> i32 {
+    let first = a[0];
+    a[3] = 5;
+    let sum = first + a[0];
+    let mut i = 0;
+    while i < n {
+        a[3] += a[1];
+        i += 1;
+    }
+    let last = a[3];
+    a[j] = 1;
+    sum + last + a[3]
+}
+
+fn main() {
+    let mut a = [2, 3, 4, 5];
+    println_i32(accumulate(&mut a, 0, 3));
+    println_i32(accumulate(&mut a, 3, 0));
+}

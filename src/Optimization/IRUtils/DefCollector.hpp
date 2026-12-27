@@ -11,12 +11,30 @@ public:
   explicit DefCollector(FunctionModule &function) { function.accept(this); }
 
   const Operand::SSA *getDefinition(Instruction *inst);
-  BasicBlock *getDefBlock(const Operand::SSA &ssa) const;
-  // Update an existing definition after moving its instruction.
+  BasicBlock *getDefBlock(const Operand::SSA &ssa) const {
+    auto it = definitions.find(ssa.SSAName);
+    return it != definitions.end() ? it->second.block : nullptr;
+  }
+  Instruction *getDefInst(const Operand::SSA &ssa) const {
+    auto it = definitions.find(ssa.SSAName);
+    return it != definitions.end() ? it->second.inst : nullptr;
+  }
   void updateDefBlock(const Operand::SSA &ssa, BasicBlock *block);
 
+  void eraseDefinition(const Operand::SSA &ssa) {
+    definitions.erase(ssa.SSAName);
+  }
+  bool isParameter(const Operand::SSA &ssa) const {
+    auto it = definitions.find(ssa.SSAName);
+    return it != definitions.end() && it->second.inst == nullptr;
+  }
+
 private:
-  std::unordered_map<std::string, BasicBlock *> defBlock;
+  struct DefInfo {
+    BasicBlock *block = nullptr;
+    Instruction *inst = nullptr;
+  };
+  std::unordered_map<std::string, DefInfo> definitions;
 
   std::any visitPhiInst(PhiInst *) override;
   std::any visitAllocaInst(AllocaInst *) override;

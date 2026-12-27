@@ -38,7 +38,8 @@ void runScalarPasses(IRModules &modules) {
     DominatorTreeBuilder domTree(*function);
     Mem2RegPromoter mem2reg(function.get(), domTree);
     AggregateSimplifier aggregateSimplifier(modules, *function);
-    CSEOptimizer cse(*function, domTree);
+    DefCollector collector(*function);
+    CSEOptimizer cse(*function, domTree, collector);
   }
 
   DCEOptimizer dceOptimizer;
@@ -199,7 +200,7 @@ int main(int argc, char **argv) {
     DefCollector defCollector(*function);
     LICMOptimizer licm(*function, domTree, loopAnalysis, defCollector);
     if (licm.run()) {
-      CSEOptimizer cse(*function, domTree);
+      CSEOptimizer cse(*function, domTree, defCollector);
       DCEOptimizer dceOptimizer;
       dceOptimizer.visitFunctionModule(function.get());
     }

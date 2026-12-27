@@ -46,6 +46,7 @@ struct TypeModule : public Module {
   TypeModule(TypeModule &&other);
   TypeModule(const TypeModule &other);
   TypeModule &operator=(const TypeModule &other);
+  bool operator==(const TypeModule &other) const;
   std::any accept(IRVisitor *visitor) override;
   // Lower an Rx type for RV32. Unit becomes void only in return position.
   static TypeModule lowerType(const Type *typePtr, bool isReturnType);
@@ -121,8 +122,10 @@ struct LoadInst : public Instruction {
   std::unique_ptr<TypeModule> loadType;
   Operand::SSA ptrSSA;
   Operand::SSA resultSSA;
+  // A non-null result points into heap storage. An empty Vec may yield null.
+  bool resultIsHeap;
   LoadInst(std::unique_ptr<TypeModule> &&type, const Operand::SSA &ptr,
-           const Operand::SSA &result);
+           const Operand::SSA &result, bool resultIsHeap = false);
   std::any accept(IRVisitor *visitor) override;
 };
 

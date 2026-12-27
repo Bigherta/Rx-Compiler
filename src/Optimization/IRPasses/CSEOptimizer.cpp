@@ -1,4 +1,6 @@
 #include "CSEOptimizer.hpp"
+#include "AliasAnalysis.hpp"
+#include "DefCollector.hpp"
 #include "DominatorTreeBuilder.hpp"
 #include "SSAReplacer.hpp"
 #include <cstddef>
@@ -10,26 +12,13 @@
 #include <variant>
 #include <vector>
 
-bool CSEOptimizer::sameType(const TypeModule *leftType,
-                            const TypeModule *rightType) {
-  while (leftType && rightType) {
-    if (leftType->kind != rightType->kind ||
-        leftType->isSigned != rightType->isSigned) {
-      return false;
-    }
-    if (leftType->length != rightType->length ||
-        leftType->structName != rightType->structName) {
-      return false;
-    }
-    leftType = leftType->innerType.get();
-    rightType = rightType->innerType.get();
-  }
-  return leftType == rightType;
-}
-
 bool CSEOptimizer::Expression::operator==(const Expression &other) const {
-  return opcode == other.opcode && operands == other.operands &&
-         sameType(type, other.type) && sameType(toType, other.toType);
+  if (opcode != other.opcode || operands != other.operands ||
+      *type != *other.type) {
+    return false;
+  }
+  return toType && other.toType ? *toType == *other.toType
+                                : toType == other.toType;
 }
 
 std::size_t std::hash<CSEOptimizer::Expression>::operator()(
@@ -89,11 +78,12 @@ CSEOptimizer::getExpression(const Instruction *instruction) {
 }
 
 CSEOptimizer::CSEOptimizer(FunctionModule &function,
-                           const DominatorTreeBuilder &dominatorTree) {
+                           const DominatorTreeBuilder &dominatorTree,
+                           DefCollector &collector) {
   if (!function.entry) {
     return;
   }
-
+  AliasAnalysis alias(collector);
   std::unordered_map<Expression, Operand::SSA> availableExpressions;
   std::unordered_map<std::string, Operand> ssaReplacements;
   SSAReplacer ssaReplacer(ssaReplacements);
@@ -114,8 +104,9 @@ CSEOptimizer::CSEOptimizer(FunctionModule &function,
         const auto &addr = load->ptrSSA.SSAName;
         const auto *type = load->loadType.get();
         auto it = memory.find(addr);
-        if (it != memory.end() && sameType(it->second.type, type)) {
+        if (it != memory.end() && *it->second.type == *type) {
           ssaReplacements.emplace(load->resultSSA.SSAName, it->second.value);
+          collector.eraseDefinition(load->resultSSA);
           instruction.reset();
         } else {
           memory.insert_or_assign(addr, MemoryValue{type, load->resultSSA});
@@ -128,14 +119,17 @@ CSEOptimizer::CSEOptimizer(FunctionModule &function,
         const auto *type = store->storeType.get();
         const auto &value = store->storeValue;
         auto it = memory.find(addr);
-        if (it != memory.end() && sameType(it->second.type, type) &&
+        if (it != memory.end() && *it->second.type == *type &&
             it->second.value == value) {
           instruction.reset();
           continue;
         }
 
         // A real write may alias any cached address.
-        memory.clear();
+        std::erase_if(memory, [&](auto &entry) {
+          return alias.mayAlias(store->ptrSSA, entry.first);
+        });
+
         // Pointer and aggregate uses require an SSA name in SSAReplacer.
         const bool scalar =
             type->kind == LLVMTypeKind::I32 || type->kind == LLVMTypeKind::I8;
@@ -174,6 +168,7 @@ CSEOptimizer::CSEOptimizer(FunctionModule &function,
         }
         ssaReplacements.emplace(resultSSA.SSAName, expressionIterator->second);
       }
+      collector.eraseDefinition(resultSSA);
       instruction.reset();
     }
 

@@ -8,5 +8,14 @@
       { "input": "odd.in", "output": "odd.out" },
       { "input": "zero.in", "output": "zero.out" }
     ]
+  },
+  {
+    "source": "array-subobjects.rx",
+    "stage": "optimization",
+    "compilation_success": true,
+    "description": "Reuse and hoist loads across writes to distinct array elements, then reload after a dynamic index store.",
+    "io": [
+      { "input": null, "output": "array-subobjects.out" }
+    ]
   }
 ]

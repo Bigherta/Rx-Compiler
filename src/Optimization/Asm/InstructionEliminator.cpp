@@ -7,6 +7,71 @@
 #include <unordered_map>
 #include <utility>
 
+namespace {
+
+bool simplifyIdentities(std::vector<std::unique_ptr<RV32IM_Inst>> &insts) {
+  bool changed = false;
+  for (auto &inst : insts) {
+    auto *op = inst.get();
+    if (auto *alu = dynamic_cast<RV32IM_I_Calculate_Inst *>(op)) {
+      const bool zeroIdentity =
+          alu->imm == 0 && (dynamic_cast<RV32IM_AddiInst *>(op) ||
+                            dynamic_cast<RV32IM_OriInst *>(op) ||
+                            dynamic_cast<RV32IM_XoriInst *>(op) ||
+                            dynamic_cast<RV32IM_SlliInst *>(op) ||
+                            dynamic_cast<RV32IM_SrliInst *>(op) ||
+                            dynamic_cast<RV32IM_SraiInst *>(op));
+      const bool allOnes = alu->imm == -1 && dynamic_cast<RV32IM_AndiInst *>(op);
+      if (alu->rd == Register::zero || !(zeroIdentity || allOnes))
+        continue;
+      inst = std::make_unique<RV32IM_MvInst>(alu->rd, alu->rs1);
+    } else if (auto *reg = dynamic_cast<RV32IM_R_Inst *>(op);
+               reg && reg->rd != Register::zero) {
+      const bool shiftByZero =
+          reg->rs2 == Register::zero && (dynamic_cast<RV32IM_SllInst *>(reg) ||
+                                         dynamic_cast<RV32IM_SrlInst *>(reg) ||
+                                         dynamic_cast<RV32IM_SraInst *>(reg));
+      const bool zeroIdentity =
+          (reg->rs1 == Register::zero || reg->rs2 == Register::zero) &&
+          (dynamic_cast<RV32IM_AddInst *>(reg) ||
+           dynamic_cast<RV32IM_OrInst *>(reg) ||
+           dynamic_cast<RV32IM_XorInst *>(reg));
+      if (!shiftByZero && !zeroIdentity)
+        continue;
+      auto source = reg->rs2 == Register::zero ? reg->rs1 : reg->rs2;
+      inst = std::make_unique<RV32IM_MvInst>(reg->rd, source);
+    } else {
+      continue;
+    }
+    changed = true;
+  }
+  return changed;
+}
+
+bool foldResultCopies(std::vector<std::unique_ptr<RV32IM_Inst>> &insts,
+                      const std::vector<RegisterSet> &deadAfter) {
+  bool changed = false;
+  for (std::size_t i = 0; i + 1 < insts.size(); ++i) {
+    auto *mv = dynamic_cast<RV32IM_MvInst *>(insts[i + 1].get());
+    if (!mv || mv->rd == Register::zero || mv->rs == Register::zero ||
+        mv->rd == mv->rs || !deadAfter[i + 1].contains(mv->rs))
+      continue;
+    auto *op = insts[i].get();
+    if (auto *r = dynamic_cast<RV32IM_R_Inst *>(op); r && r->rd == mv->rs)
+      r->rd = mv->rd;
+    else if (auto *imm = dynamic_cast<RV32IM_I_Calculate_Inst *>(op);
+             imm && imm->rd == mv->rs)
+      imm->rd = mv->rd;
+    else
+      continue;
+    insts[i + 1].reset();
+    changed = true;
+  }
+  return changed;
+}
+
+} // namespace
+
 InstInfo InstructionEliminator::getInstInfo(RV32IM_Inst *inst) {
   InstInfo info;
   if (auto *jump = dynamic_cast<RV32IM_JalrInst *>(inst)) {
@@ -104,6 +169,7 @@ bool InstructionEliminator::eliminate(
       changed = true;
     }
   }
+  changed |= simplifyIdentities(insts);
   auto deadAfter = analyzeDeadRegs(insts, deadOnEdge);
   changed |= calculateWithRegEliminate(insts, deadAfter);
   changed |= calculateWithImmEliminate(insts, deadAfter);
@@ -112,6 +178,9 @@ bool InstructionEliminator::eliminate(
   changed |= mulImmEliminate(insts, deadAfter);
   changed |= forwardOperands(insts, deadAfter);
   changed |= selfCopyEliminate(insts);
+  // Recompute liveness before retargeting if any earlier rewrite fired.
+  if (!changed)
+    changed = foldResultCopies(insts, deadAfter);
   // Keep indices aligned with deadAfter until the end of this round.
   if (changed)
     std::erase_if(insts, [](const auto &inst) { return !inst; });
@@ -330,11 +399,20 @@ bool InstructionEliminator::forwardOperands(
           if (operand && *operand == temporary)
             *operand = source;
       } else {
-        auto *add = dynamic_cast<RV32IM_AddInst *>(consumer.get());
-        if (!add || add->rs1 == add->rs2)
+        auto *op = dynamic_cast<RV32IM_R_Inst *>(consumer.get());
+        if (!op || op->rs1 == op->rs2)
           break;
-        Register base = add->rs1 == temporary ? add->rs2 : add->rs1;
-        consumer = std::make_unique<RV32IM_AddiInst>(base, imm, add->rd);
+        Register base = op->rs1 == temporary ? op->rs2 : op->rs1;
+        if (dynamic_cast<RV32IM_AddInst *>(op))
+          consumer = std::make_unique<RV32IM_AddiInst>(base, imm, op->rd);
+        else if (dynamic_cast<RV32IM_AndInst *>(op))
+          consumer = std::make_unique<RV32IM_AndiInst>(base, imm, op->rd);
+        else if (dynamic_cast<RV32IM_OrInst *>(op))
+          consumer = std::make_unique<RV32IM_OriInst>(base, imm, op->rd);
+        else if (dynamic_cast<RV32IM_XorInst *>(op))
+          consumer = std::make_unique<RV32IM_XoriInst>(base, imm, op->rd);
+        else
+          break;
       }
       insts[i].reset();
       changed = true;
